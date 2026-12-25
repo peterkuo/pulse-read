@@ -37,7 +37,9 @@
 
 ### 踩坑與解法
 - `2026-12-25`｜**Windows PowerShell 5.1 內聯 `node -e` 語法跳脫**｜改寫成 `.mjs` 腳本檔案執行可避免 `&&` / `||` / 單雙引號被 PS 解析失敗。
+- `2026-12-25`｜**`gh` OAuth token 未含 `workflow` scope**｜首次推送 `.github/workflows/verify.yml` 會被 GitHub 拒絕，已移除並記錄待授權後補加。
+- `2026-12-25`｜**七段模擬器 PWM 相位跳格**｜不可同時把 `frameIndex` 與 `Math.floor(tMs/35)` 相加決定掃描相位，否則 10 幀可能漏掉某相位導致「4」的左／右上筆畫消失；改為僅依 `frameIndex % 4` 決定後，`±3px` 對齊與 Temporal Max 可完整補回 `+232%` 訊號並清楚呈現 `-18.4`。
 
 ## 📥 第四層：近期討論收件區（待壓縮）
 
-- `2026-12-25`｜完成 `pulse-read` v001 · Beta 初版設計、DSP 實作、互動模擬器與驗證準備。
+- `2026-12-25`｜完成 `pulse-read` `v001 · Beta`（`5c35197`）正式發布至 `peterkuo/pulse-read` 與 GitHub Pages（`built` / `success`），並登錄 `webApps` `v146`（`cd30f56`，第 82 款）與本機 `catalog.local`。待補：外部網路複核 `github.io` 連線、`sitemap-sync` 補跑、實機鏡頭實拍驗收。

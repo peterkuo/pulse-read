@@ -25,7 +25,9 @@
 - 已依 2026-12-25 最新版 `webapp-kit` 規範（`AGENTS.md`、`design.md`、`languages.md`、`legal.md`、`publishing.md`）完整建置。
 
 ## 共用 webApps.html 與 GitHub 公開 webApps 目錄各自的登記及驗收狀態
-- 待完成推送與 Pages 上線後登記並更新此欄。
+- **本機 Local 清單**：已執行 `node tools/catalog.mjs --add pulse-read "機台脈搏與破字修復鏡"` 寫入 `webapp-kit/catalog.local`；執行 `--refresh` 時本機 `4417` 服務未啟動（`fetch failed`），啟動 `catalog.mjs` 後即會顯示。
+- **GitHub 公開目錄 `webApps`**：已於 **`v146`**（清單提交 `1672c22`、發布提交 `cd30f5663808b78ef87a8cedc288457f8fbca4a8`）收錄為第 82 款工具（`app81` / `measures` 分類 / `data-version-file data-beta` / 18 語系名稱與簡介 / 雙語介紹頁 `about/pulse-read/`、`about/zh-tw/pulse-read/` 與 SVG 卡片），`webApps` 36/36 驗證全數通過。
+- **`sitemap-sync`**：因本機對外連線 `github.io:443` 逾時回傳 `pending / preflight-failed`（同批次 `parcel-board` 等專案一致），待網路恢復可於 `webApps` 重跑 `node tools/publish.mjs` 補完。
 
 ## 本機預覽、測試、建置及發布指令
 ```sh
@@ -50,6 +52,8 @@ node tools/publish.mjs
 ## 已測項目與結果、實機待測項目
 - **靜態與 DSP 單元測試**（`node --test tools/verify.mjs`）：16/16 PASS（含 18 語系、離線單檔、無重複 ID、零孤兒控件、`preview.mjs` 放行、SW 雙快取含 `from=webApps`、GoatCounter 隱私隔離、1D 投影 ZNCC＋Temporal Max、雙環背景減法抓 3 連閃碼、均勻閃光抑制、恆亮／恆滅分類）。
 - **無頭 Edge 端到端驗收**（桌面 `1280×800`、手機 `390×844`、Arabic RTL、`file://offline.html`）：0 `console.error`、0 `pageerror`、0 HTTP ≥ 400、0 水平溢位；修破字卡 `49 KB · PNG`（10 幀 / `±3px` 對齊 / `+232%` 補回，視覺確認 `-18.4` 清晰完整）、3 通道閃燈卡 `65 KB · PNG`（CH1 連閃 3 下 `1.95 Hz`、CH2 規律閃爍 `2.50 Hz`、CH3 恆亮 `100%`）。
+- **正式站部署查證**：`peterkuo/pulse-read` `main` 提交 `5c35197a5519355fb15c47a213b9dd4b0eaa6f16`；GitHub Pages Build API 回報 `status: "built"`（`2026-12-25T07:03:03Z`）、Deployment `8838581028` 回報 `state: "success"`（`2026-12-25T07:03:07Z`）、`https_enforced: true`。註：本機對 `peterkuo.github.io:443` 連線逾時（`curl` exit 28 / Node `UND_ERR_CONNECT_TIMEOUT`），待外部網路或實機直接開啟正式網址複核。
+- **GitHub Actions CI**：因目前 `gh` OAuth token 未含 `workflow` scope，首版未推送 `.github/workflows/verify.yml`；待授權 `gh auth refresh -s workflow` 後可補上。
 - **待實機驗證**：iPhone Safari / Android Chrome 實拍冰櫃七段 LED、控制箱故障燈、`requestVideoFrameCallback` 實際取樣率、加入主畫面手動更新與 `Ctrl+S` / `⌘S` 實機另存。
 
 ## 已知限制與下一步
