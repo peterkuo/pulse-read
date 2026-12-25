@@ -1,0 +1,4586 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="PulseRead — 100% local optical PWM digit repair and machine fault LED pulse oscilloscope. Export ~50KB PNG diagnostic cards without recording video.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="PulseRead">
+  <meta property="og:description" content="Fix flickering 7-segment LED digits in 0.2s and turn blinking fault LEDs into square-wave diagnostic PNG cards. 100% offline, zero upload.">
+  <title>PulseRead</title>
+  <meta name="robots" content="noindex">
+  <style>
+:root {
+  --bg: #f5f3ec;
+  --surface: #fffef9;
+  --ink: #1f2a24;
+  --muted: #58665e;
+  --accent: #25634d;
+  --accent-ink: #ffffff;
+  --line: #dcdbd0;
+  --chip-bg: #e8e6dc;
+  --scope-bg: #101815;
+  --radius: 14px;
+  --tap-min: 44px;
+  --ch1: #e05a47;
+  --ch2: #d98f16;
+  --ch3: #1e9c78;
+  --top-gap: 40px;
+  font: 100%/1.45 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+@supports (height: 1svh) {
+  :root { --top-gap: clamp(40px, 5svh, 58px); }
+}
+@media (max-height: 500px) {
+  :root { --top-gap: 28px; }
+}
+@media (min-width: 900px) {
+  :root { --top-gap: 18px; }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--top-gap)) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.error-banner {
+  width: min(100%, 74rem);
+  background: #fdeceb;
+  border: 1px solid #d98276;
+  color: #6b1f16;
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shell {
+  width: min(100%, 74rem);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+/* Header */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.brand strong {
+  font-size: clamp(0.94rem, 3.9vw, 1.28rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.version-line {
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+  user-select: text;
+}
+.author-mark {
+  color: #6c7a72;
+}
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+button, select, input, #offline {
+  font: inherit;
+  color: inherit;
+  border-radius: 12px;
+  min-height: var(--tap-min);
+  touch-action: manipulation;
+}
+button, select, #offline {
+  border: 0;
+  background: var(--chip-bg);
+  padding: 8px 12px;
+  cursor: pointer;
+}
+button:active { filter: brightness(0.9); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+#language {
+  min-width: max(7.4rem, 112px);
+  max-width: none;
+  white-space: nowrap;
+  font-size: 0.92rem;
+  padding-inline: 10px;
+}
+#help {
+  min-width: 44px;
+  width: 44px;
+  height: 44px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  padding: 0;
+}
+
+/* Workbench Grid: stacked on mobile, side-by-side on desktop */
+.workbench {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  min-width: 0;
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .workbench {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+    gap: 20px;
+  }
+}
+
+.instrument-col, .result-col {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Mode switch pill */
+.mode-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--chip-bg);
+  padding: 4px;
+  border-radius: 14px;
+}
+.mode-btn {
+  background: transparent;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.98rem;
+  color: var(--muted);
+  min-height: 44px;
+  padding: 6px 10px;
+}
+.mode-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Optical viewport */
+.viewport-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--scope-bg);
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid #26342e;
+}
+#scopeCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: crosshair;
+  touch-action: none;
+}
+.hud-top {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 24, 21, 0.82);
+  color: #f4d284;
+  border: 1px solid rgba(244, 210, 132, 0.45);
+  pointer-events: auto;
+  user-select: text;
+}
+.badge.live {
+  color: #8cf2c2;
+  border-color: rgba(140, 242, 194, 0.5);
+}
+.hud-btn {
+  pointer-events: auto;
+  min-height: 36px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: 999px;
+  background: rgba(255, 254, 249, 0.9);
+  color: var(--ink);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.progress-bar {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.progress-bar span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: #47f0a6;
+}
+.countdown-chip {
+  position: absolute;
+  inset-block-end: 14px;
+  inset-inline-end: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 24, 21, 0.88);
+  color: #47f0a6;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 0.9rem;
+  border: 1px solid rgba(71, 240, 166, 0.5);
+}
+
+/* Controls Row */
+.controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chip-btn, .chip-select {
+  min-height: 44px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--chip-bg);
+  color: var(--ink);
+}
+.chip-select {
+  max-width: 100%;
+  flex: 1 1 8rem;
+}
+.probe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-height: 36px;
+  align-items: center;
+}
+.probe-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  min-height: 32px;
+  border: 0;
+}
+.probe-pill.ch1 { background: var(--ch1); }
+.probe-pill.ch2 { background: var(--ch2); }
+.probe-pill.ch3 { background: var(--ch3); }
+
+.stage-hint {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+  min-height: 1.4em;
+}
+
+.shutter-btn {
+  width: 100%;
+  min-height: 54px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.live-wave-wrap {
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--scope-bg);
+  border: 1px solid #26342e;
+}
+#liveWaveCanvas {
+  display: block;
+  width: 100%;
+  height: 92px;
+}
+
+.privacy-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+/* Result Column */
+.result-col {
+  justify-content: center;
+}
+.card-empty {
+  text-align: center;
+  padding: 28px 16px;
+  color: var(--muted);
+}
+.empty-glyph {
+  font-size: 2.2rem;
+  color: var(--accent);
+  opacity: 0.75;
+  margin-bottom: 6px;
+}
+.card-empty h2 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+.card-empty p {
+  margin: 0;
+  font-size: 0.88rem;
+  max-width: 28rem;
+  margin-inline: auto;
+}
+
+.card-ready {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.card-preview-box {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #141c19;
+}
+#cardImage {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.size-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #e4efe9;
+  color: #1c4c3a;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#noteInput {
+  flex: 1 1 12rem;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+}
+
+.summary-text {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f0eee5;
+  border: 1px solid var(--line);
+  font: 0.82rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.share-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.action-btn {
+  min-height: 46px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  border-radius: 12px;
+  background: var(--chip-bg);
+  color: var(--ink);
+  padding: 6px 8px;
+}
+.action-btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  grid-column: 1 / -1;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  inset-block-end: max(18px, env(safe-area-inset-bottom));
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  background: #1f2a24;
+  color: #fffef9;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  z-index: 50;
+  max-width: min(92vw, 28rem);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Dialog / Help */
+dialog {
+  color: inherit;
+  width: min(92vw, 30rem);
+  max-height: 86dvh;
+  overflow: auto;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 20px;
+}
+dialog::backdrop { background: rgba(24, 32, 28, 0.45); }
+dialog form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+dialog h2 { margin: 0; font-size: 1.2rem; }
+dialog h3 { margin: 1rem 0 0.25rem; font-size: 0.98rem; }
+dialog p { margin: 0.25rem 0 0; font-size: 0.92rem; line-height: 1.55; }
+.help-share-row { margin-bottom: 0.5rem; }
+.help-body { margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid var(--line); }
+
+#update[hidden] { display: none; }
+#update { max-width: 100%; padding: 8px 14px; border-radius: 10px; background: var(--chip-bg); overflow-wrap: anywhere; font-weight: 600; }
+#update:disabled { opacity: 0.6; }
+#updateStatus:not(:empty) { display: block; margin-block: 6px; font-size: 0.9rem; }
+#offline { display: block; margin-top: 1rem; text-align: center; text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+
+#versions { margin-block: 1rem; border-block: 1px solid var(--line); overflow-wrap: anywhere; }
+#versions summary { display: list-item; margin: 0; padding-block: 12px; min-height: 46px; font-weight: 600; cursor: pointer; color: var(--accent); }
+#versions[open] { padding-bottom: 10px; }
+#versions p { margin: 6px 0 12px; font-size: 0.9rem; }
+.current-version { font-weight: 600; }
+#pastVersions { list-style: none; padding: 0; margin: 0; }
+#pastVersions li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+#pastVersions div { flex: 1 0 6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#pastVersions time { display: block; font-weight: 400; font-size: 0.85rem; color: var(--muted); }
+#pastVersions a, #allVersions { display: flex; align-items: center; justify-content: center; font: inherit; color: inherit; background: var(--chip-bg); text-decoration: none; padding: 8px 12px; border-radius: 12px; min-width: 48px; min-height: 44px; text-align: center; }
+#pastVersions span { display: flex; flex-wrap: wrap; gap: 6px; flex: 2 0 max-content; max-width: 100%; }
+#pastVersions a { flex: 1 0 auto; min-width: 4rem; }
+#allVersions { width: 100%; margin-top: 4px; cursor: pointer; }
+#versions [hidden] { display: none; }
+
+footer {
+  border-top: 1px solid var(--line);
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  font-size: 0.9rem;
+}
+footer a { color: var(--accent); }
+.footer-links { margin: 0.6rem 0; }
+.footer-links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+  <div id="errorBanner" class="error-banner" role="alert" hidden>
+    <span data-text="errorTitle">Something unexpected happened</span>
+    <button id="errorReload" type="button" data-text="errorReset">Reload app</button>
+  </div>
+
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <strong id="appTitle" data-text="appTitle">PulseRead</strong>
+        <span class="version-line" dir="ltr"><small id="version">v001 · Beta</small><span class="author-mark"> by TaiOne</span></span>
+      </div>
+      <div class="topbar-actions">
+        <select id="language" aria-label="Language"></select>
+        <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+
+    <div class="workbench">
+      <!-- Left / Top: Live Optical Instrument -->
+      <section class="instrument-col" aria-label="Optical instrument">
+        <div class="mode-bar" role="tablist">
+          <button id="modeRepair" type="button" role="tab" aria-selected="true" class="mode-btn active" data-text="modeRepair">Repair Digits</button>
+          <button id="modePulse" type="button" role="tab" aria-selected="false" class="mode-btn" data-text="modePulse">Pulse Scope</button>
+        </div>
+
+        <div class="viewport-wrap">
+          <video id="cameraVideo" playsinline muted autoplay hidden></video>
+          <canvas id="scopeCanvas" width="640" height="400" aria-label="Optical preview"></canvas>
+          <div class="hud-top">
+            <span id="sourceBadge" class="badge demo" data-text="demoBadge">DEMO SIGNAL</span>
+            <button id="sourceToggle" type="button" class="hud-btn" data-text="switchToCamera">Use Camera</button>
+          </div>
+          <div id="progressBar" class="progress-bar" hidden><span id="progressFill"></span></div>
+          <div id="countdownChip" class="countdown-chip" hidden>4.0s</div>
+        </div>
+
+        <!-- Secondary controls (80/20 minimal) -->
+        <div class="controls-row" id="repairControls">
+          <button id="polarityToggle" type="button" class="chip-btn" data-text="polarityBright">Bright on Dark (LED)</button>
+          <button id="zoomToggle" type="button" class="chip-btn">ROI 1×</button>
+          <select id="demoPreset" class="chip-select" aria-label="Demo Scene">
+            <option value="freezer" data-text="presetFreezer">Freezer -18.4</option>
+            <option value="errcode" data-text="presetErrcode">Fault E-04</option>
+            <option value="lcd" data-text="presetLcd">Dark LCD 10:42</option>
+          </select>
+        </div>
+
+        <div class="controls-row" id="pulseControls" hidden>
+          <span class="probe-chips" id="probeChips"></span>
+          <button id="clearProbes" type="button" class="chip-btn" data-text="clearProbes">Clear Probes</button>
+        </div>
+
+        <p id="stageHint" class="stage-hint" data-text="repairHint">Aim the reticle over flickering 7-segment digits, then tap capture.</p>
+
+        <div class="primary-action">
+          <button id="captureBtn" type="button" class="shutter-btn" data-text="captureRepair">Capture 0.2s (10 frames)</button>
+        </div>
+
+        <!-- Live mini waveform during 4s pulse capture -->
+        <div id="liveWaveWrap" class="live-wave-wrap" hidden>
+          <canvas id="liveWaveCanvas" width="600" height="100" aria-label="Live pulse waveform"></canvas>
+        </div>
+
+        <p class="privacy-note" data-text="localPrivacy">100% Local · Zero Upload · No Video Saved</p>
+      </section>
+
+      <!-- Right / Bottom: Instant Diagnostic PNG Card -->
+      <section class="result-col" id="resultCol" aria-label="Diagnostic card">
+        <div id="cardEmpty" class="card-empty">
+          <div class="empty-glyph" aria-hidden="true">◎</div>
+          <h2 data-text="cardEmptyTitle">Ready to diagnose</h2>
+          <p data-text="cardEmptyBody">Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.</p>
+        </div>
+
+        <div id="cardReady" class="card-ready" hidden>
+          <div class="card-preview-box">
+            <img id="cardImage" alt="Diagnostic report card PNG">
+          </div>
+          <div class="card-meta">
+            <span id="cardSizeBadge" class="size-badge" dir="ltr">0 KB · PNG</span>
+            <input id="noteInput" type="text" maxlength="48" placeholder="Optional note (e.g. B1 Freezer / Alarm LED)" aria-label="Diagnostic note">
+          </div>
+          <pre id="summaryText" class="summary-text" dir="auto"></pre>
+          <div class="share-grid">
+            <button id="shareCardBtn" type="button" class="action-btn primary" data-text="shareCard">Share Card</button>
+            <button id="downloadCardBtn" type="button" class="action-btn" data-text="downloadPng">Save PNG</button>
+            <button id="copySummaryBtn" type="button" class="action-btn" data-text="copySummary">Copy Summary</button>
+            <button id="retakeBtn" type="button" class="action-btn" data-text="retake">Retake</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog aria-labelledby="guide">
+    <form method="dialog">
+      <h2 id="guide" data-text="help">Help</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+
+    <div class="help-share-row">
+      <button id="shareAppBtn" type="button" class="chip-btn" data-text="shareApp">Share this tool</button>
+    </div>
+
+    <div class="help-body">
+      <h3 data-text="helpRepairTitle">Repair Digits (0.2s)</h3>
+      <p data-text="helpRepairBody"></p>
+      <h3 data-text="helpPulseTitle">Pulse Scope (4s)</h3>
+      <p data-text="helpPulseBody"></p>
+      <h3 data-text="helpDemoTitle">Demo Simulator &amp; Privacy</h3>
+      <p data-text="helpDemoBody"></p>
+      <h3 data-text="helpShareTitle">Export to LINE (~50KB)</h3>
+      <p data-text="helpShareBody"></p>
+    </div>
+
+    <p data-text="fixedVersion"></p>
+
+    <footer>
+      <p data-text="author"></p>
+      <p class="footer-links">
+        <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">Explore other apps by TaiOne ↗</a>
+      </p>
+      <details dir="ltr" lang="en"><summary>© 2026 TaiOne · MIT License</summary><pre>MIT License
+
+Copyright (c) 2026 TaiOne
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre></details>
+    </footer>
+  </dialog>
+<script>
+const RELEASE = 'v001';
+</script>
+<script>
+'use strict';
+
+const messages = {
+  "en": {
+    "name": "English",
+    "pastTitle": "Version history",
+    "pastCurrent": "Current version",
+    "pastHint": "Open a fixed version in a new tab with separate settings, or download its HTML file. Your current app stays unchanged.",
+    "openPast": "Open",
+    "savePast": "Download",
+    "pastAll": "Show all versions",
+    "pastLoading": "Loading…",
+    "pastEmpty": "No earlier versions available.",
+    "pastUnavailable": "Connect to the internet and reopen version history to retry.",
+    "language": "Language",
+    "auto": "Automatic",
+    "help": "Help",
+    "close": "Close",
+    "installApple": "In Safari, tap Share → Add to Home Screen → Add.",
+    "installAndroid": "In Chrome, open the ⋮ menu and choose Install or Add to Home screen. Follow the prompts.",
+    "download": "Download offline HTML",
+    "browserUpdates": "Your browser checks for updates when you open this page.",
+    "updates": "To update this installed app, select “Check for updates and install”. The new version takes effect next time you open it.",
+    "downloadHelp": "Save the current version as an offline HTML file. This does not update the installed app. Download again for a newer version.",
+    "fixedVersion": "The HTML file never updates itself, even online. Download it again for a newer version.",
+    "author": "TaiOne sounds like Taiwan. If these little tools make your day a bit easier, I hope they’ll bring Taiwan a little closer to your heart.",
+    "clear": "Clear",
+    "checkUpdate": "Check for updates and install",
+    "checking": "Checking…",
+    "latest": "Already up to date.",
+    "updated": "Update saved. It will apply next time you open the app.",
+    "updateFailed": "Update failed. Try again when online.",
+    "appTitle": "PulseRead",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "zh-TW": {
+    "name": "繁體中文",
+    "pastTitle": "歷史版本",
+    "pastCurrent": "目前版本",
+    "pastHint": "開啟舊版會另開分頁，版本固定、設定分開保存，不影響目前版本。也可下載單檔 HTML。",
+    "openPast": "開啟",
+    "savePast": "下載",
+    "pastAll": "顯示全部版本",
+    "pastLoading": "載入中…",
+    "pastEmpty": "目前沒有可用的舊版。",
+    "pastUnavailable": "無法載入。請確認網路連線後重新展開歷史版本。",
+    "language": "語言",
+    "auto": "自動偵測",
+    "help": "使用說明",
+    "close": "關閉",
+    "installApple": "在 Safari 點「分享」→「加入主畫面」→「加入」。",
+    "installAndroid": "在 Chrome 點「⋮」，選擇「安裝」或「加到主畫面」，再依畫面提示操作。",
+    "download": "下載離線版 HTML",
+    "browserUpdates": "連網開啟或重新載入時，瀏覽器會自動檢查並套用新版。",
+    "updates": "主畫面版只在你按「檢查更新並安裝」時更新，下次開啟時生效。",
+    "downloadHelp": "另存目前版本為離線 HTML。下載不會更新主畫面版。要用新版，請更新後再下載。",
+    "fixedVersion": "離線 HTML 即使連網也不會自動更新。想用新版時，請重新下載。",
+    "author": "TaiOne，諧音「臺灣」。希望你喜歡這些小工具，也因此多喜歡臺灣一點。",
+    "clear": "清除",
+    "checkUpdate": "檢查更新並安裝",
+    "checking": "檢查中…",
+    "latest": "已是最新版。",
+    "updated": "新版已下載，下次開啟時生效。",
+    "updateFailed": "更新失敗，請確認連線後再試。",
+    "appTitle": "機台脈搏與破字修復鏡",
+    "appSubtitle": "光學 PWM 破字修復與故障燈波形儀",
+    "moreApps": "查看 TaiOne 的其他應用程式 ↗",
+    "shareApp": "分享這個工具",
+    "modeRepair": "修破字",
+    "modePulse": "抓閃燈",
+    "sourceDemo": "模擬器",
+    "sourceLive": "實機鏡頭",
+    "switchToCamera": "開啟鏡頭",
+    "switchToDemo": "切回模擬",
+    "presetLabel": "示範情境",
+    "presetFreezer": "冰櫃 -18.4",
+    "presetErrcode": "錯誤碼 E-04",
+    "presetLcd": "暗字 LCD 10:42",
+    "polarityBright": "亮字暗底 (LED)",
+    "polarityDark": "暗字亮底 (LCD)",
+    "captureRepair": "0.2 秒疊幀修復",
+    "capturingRepair": "正在疊合 10 幀…",
+    "capturePulse": "4 秒鎖定採樣",
+    "capturingPulse": "取樣分析中…",
+    "clearProbes": "清除探針",
+    "probeHint": "點擊畫面上的 1～3 顆故障燈，放置 CH1～CH3 雙環探針。",
+    "repairHint": "將準星對準因閃爍拍破的七段螢幕（可拖曳調整），按一下疊幀補齊。",
+    "cardEmptyTitle": "準備好進行光學診斷",
+    "cardEmptyBody": "執行 0.2 秒多幀修破字或 4 秒閃燈採樣，立即產生約 30–80KB 的診斷圖卡傳 LINE。",
+    "cardTitleRepair": "PWM 多幀破字修復卡",
+    "cardTitlePulse": "故障燈亮滅波形診斷卡",
+    "beforeLabel": "單幀破字（修復前）",
+    "afterLabel": "10 幀疊合（修復後）",
+    "notePlaceholder": "選填備註（如：B1 冰櫃／警報燈）",
+    "shareCard": "分享診斷卡",
+    "downloadPng": "下載 PNG",
+    "copySummary": "複製文字摘要",
+    "retake": "重新測量",
+    "copiedToast": "已複製文字摘要，可直接貼上 LINE。",
+    "savedToast": "已下載診斷卡 PNG，可直接傳至 LINE。",
+    "sharedToast": "已開啟分享診斷卡。",
+    "copyFailToast": "無法自動複製，請手動選取下方摘要文字。",
+    "cameraFailToast": "找不到可用鏡頭或被拒，已自動切換為互動模擬器。",
+    "cameraDeniedToast": "非 HTTPS 或未授權鏡頭，已自動切換為互動模擬器。",
+    "demoBadge": "DEMO 模擬訊號",
+    "liveBadge": "實機鏡頭",
+    "framesLabel": "疊合幀數",
+    "jitterLabel": "最大對齊位移",
+    "gainLabel": "補回訊號",
+    "ambientLabel": "環境波動 RMS",
+    "fpsLabel": "實測取樣率",
+    "stateOn": "恆亮",
+    "stateOff": "恆滅",
+    "stateBlink": "閃爍中",
+    "patternSteadyOn": "持續恆亮",
+    "patternSteadyOff": "持續熄滅",
+    "patternRegular": "規律閃爍",
+    "patternBurst": "連閃 {n} 下 · 停頓 {gap}ms",
+    "patternInsufficient": "取樣幀數不足",
+    "flashesUnit": "次",
+    "nyquistNote": "閃爍極快已接近鏡頭取樣極限，若 > 8 Hz 請搭配肉眼確認。",
+    "localPrivacy": "100% 本機處理 · 零上傳 · 不錄影不進相簿",
+    "probeLimitToast": "最多放置 3 顆探針（CH1–CH3），再點一次探針可移除。",
+    "needProbeToast": "請先點擊畫面上的至少一顆燈放置探針。",
+    "linkCopiedToast": "已複製工具網址。",
+    "errorTitle": "畫面發生未預期錯誤",
+    "errorReset": "重新載入",
+    "helpRepairTitle": "修破字模式（0.2 秒）",
+    "helpRepairBody": "把準星對準冰櫃、冷氣或電子錶的**七段顯示螢幕**，按一下 **0.2 秒疊幀修復**。系統會擷取 10 幀極小 ROI，以 1D 投影互相關對齊手震位移，再用 **Temporal Max（亮字 LED）或 Min（暗字 LCD）** 補齊破字，**不做易猜錯的 OCR**。",
+    "helpPulseTitle": "抓閃燈模式（4 秒）",
+    "helpPulseBody": "在畫面點擊 **1～3 顆故障燈**放置 **CH1–CH3** 雙環探針，按下 **4 秒鎖定採樣**即可畫出**亮滅方波時序**、頻率、佔空比與連閃碼（例如連閃 3 下）。外圍背景參考環會自動扣除日光燈與環境光頻閃。",
+    "helpDemoTitle": "互動模擬器與隱私保障",
+    "helpDemoBody": "桌機無鏡頭或非 HTTPS 環境下會自動啟動**即時光學模擬器**，同樣以真實像素跑完整 DSP 演算法。所有影像與波形 **100% 留在本機**，零上傳、免錄影。",
+    "helpShareTitle": "輸出輕量診斷卡傳 LINE",
+    "helpShareBody": "每次測量都會合成一張約 **30–80KB 的 PNG 診斷卡**（取代動輒 30MB 的影片）。按 **分享診斷卡**、**下載 PNG** 或 **複製文字摘要** 即可直接傳給維修師傅或主管。"
+  },
+  "zh-CN": {
+    "name": "简体中文",
+    "pastTitle": "历史版本",
+    "pastCurrent": "当前版本",
+    "pastHint": "旧版会在新标签页中打开，版本固定，设置单独保存，不影响当前版本。也可下载单个 HTML 文件。",
+    "openPast": "打开",
+    "savePast": "下载",
+    "pastAll": "显示全部版本",
+    "pastLoading": "正在加载…",
+    "pastEmpty": "暂无可用的旧版。",
+    "pastUnavailable": "加载失败。请联网后重新展开历史版本。",
+    "language": "语言",
+    "auto": "自动检测",
+    "help": "使用说明",
+    "close": "关闭",
+    "installApple": "在 Safari 中点“分享”→“添加到主屏幕”→“添加”。",
+    "installAndroid": "在 Chrome 中点按“⋮”，选择“安装”或“添加到主屏幕”，再按提示操作。",
+    "download": "下载离线版 HTML",
+    "browserUpdates": "浏览器每次打开时自动检查并更新。",
+    "updates": "主屏幕版仅在你点击“检查更新并安装”时更新，下次打开时生效。",
+    "downloadHelp": "将当前版本另存为离线 HTML。下载不会更新已安装的应用。更新后请重新下载。",
+    "fixedVersion": "离线 HTML 即使联网也不会自动更新。想用新版时，请重新下载。",
+    "author": "TaiOne，谐音“台湾”。希望你喜欢这些小工具，也因此多喜欢台湾一点。",
+    "clear": "清除",
+    "checkUpdate": "检查更新并安装",
+    "checking": "检查中…",
+    "latest": "已是最新版。",
+    "updated": "新版已下载，下次打开时生效。",
+    "updateFailed": "更新失败，请检查网络后重试。",
+    "appTitle": "机台脉搏与破字修复镜",
+    "appSubtitle": "光学 PWM 破字修复与故障灯波形仪",
+    "moreApps": "查看 TaiOne 的其他应用 ↗",
+    "shareApp": "分享此工具",
+    "modeRepair": "修破字",
+    "modePulse": "抓闪灯",
+    "sourceDemo": "模拟器",
+    "sourceLive": "实机镜头",
+    "switchToCamera": "开启镜头",
+    "switchToDemo": "切回模拟",
+    "presetLabel": "示范场景",
+    "presetFreezer": "冰柜 -18.4",
+    "presetErrcode": "错误码 E-04",
+    "presetLcd": "暗字 LCD 10:42",
+    "polarityBright": "亮字暗底 (LED)",
+    "polarityDark": "暗字亮底 (LCD)",
+    "captureRepair": "0.2 秒叠帧修复",
+    "capturingRepair": "正在叠合 10 帧…",
+    "capturePulse": "4 秒锁定采样",
+    "capturingPulse": "采样分析中…",
+    "clearProbes": "清除探针",
+    "probeHint": "点击画面上的 1–3 颗故障灯，放置 CH1–CH3 双环探针。",
+    "repairHint": "将准星对准因闪烁拍破的七段屏幕，点击叠帧补齐。",
+    "cardEmptyTitle": "准备好进行光学诊断",
+    "cardEmptyBody": "执行 0.2 秒多帧修破字或 4 秒闪灯采样，立即生成约 30–80KB 的诊断图卡。",
+    "cardTitleRepair": "PWM 多帧破字修复卡",
+    "cardTitlePulse": "故障灯亮灭波形诊断卡",
+    "beforeLabel": "单帧破字（修复前）",
+    "afterLabel": "10 帧叠合（修复后）",
+    "notePlaceholder": "选填备注（如：B1 冰柜／异常报警灯）",
+    "shareCard": "分享诊断卡",
+    "downloadPng": "下载 PNG",
+    "copySummary": "复制文字摘要",
+    "retake": "重新测量",
+    "copiedToast": "已复制文字摘要。",
+    "savedToast": "已下载诊断卡 PNG。",
+    "sharedToast": "已打开分享诊断卡。",
+    "copyFailToast": "无法自动复制，请手动选取下方文字。",
+    "cameraFailToast": "未检测到可用镜头，已切换至互动模拟器。",
+    "cameraDeniedToast": "非 HTTPS 或未授权镜头，已切换至互动模拟器。",
+    "demoBadge": "DEMO 模拟信号",
+    "liveBadge": "实机镜头",
+    "framesLabel": "叠合帧数",
+    "jitterLabel": "最大对齐位移",
+    "gainLabel": "补回信号",
+    "ambientLabel": "环境光波动 RMS",
+    "fpsLabel": "实测采样率",
+    "stateOn": "常亮",
+    "stateOff": "常灭",
+    "stateBlink": "闪烁中",
+    "patternSteadyOn": "持续常亮",
+    "patternSteadyOff": "持续熄灭",
+    "patternRegular": "规律闪烁",
+    "patternBurst": "连闪 {n} 次 · 停顿 {gap}ms",
+    "patternInsufficient": "采样帧数不足",
+    "flashesUnit": "次",
+    "nyquistNote": "闪烁过快接近采样极限，大于 8 Hz 请搭配肉眼确认。",
+    "localPrivacy": "100% 本地处理 · 零上传 · 不录视频",
+    "probeLimitToast": "最多放置 3 颗探针（CH1–CH3），再次点击可移除。",
+    "needProbeToast": "请先点击画面放置至少一颗探针。",
+    "linkCopiedToast": "已复制工具链接。",
+    "errorTitle": "画面发生意外错误",
+    "errorReset": "重新加载",
+    "helpRepairTitle": "修破字模式（0.2 秒）",
+    "helpRepairBody": "对准闪烁的**七段数码管**，点击 **0.2 秒叠帧修复**。通过 1D 投影互相关对齐与 **Temporal Max/Min** 合成清晰数字，**不做易错 OCR**。",
+    "helpPulseTitle": "抓闪灯模式（4 秒）",
+    "helpPulseBody": "点击 **1–3 颗故障灯**放置 **CH1–CH3** 探针，按下 **4 秒锁定采样**输出**亮灭方波**、频率、占空比与连闪码。外环自动扣除环境光频闪。",
+    "helpDemoTitle": "互动模拟器与隐私保障",
+    "helpDemoBody": "无摄像头或非 HTTPS 下自动运行**实时光学模拟器**，所有像素 **100% 留在本机**，零上传、不录像。",
+    "helpShareTitle": "输出轻量诊断卡",
+    "helpShareBody": "每次测量生成约 **30–80KB PNG 诊断卡**，可直接分享或复制文字摘要发给维修同事。"
+  },
+  "ja": {
+    "name": "日本語",
+    "pastTitle": "バージョン履歴",
+    "pastCurrent": "現在のバージョン",
+    "pastHint": "旧版は別のタブで開きます。自動更新はなく、設定は別に保存されます。現在の版には影響しません。HTML ファイルもダウンロードできます。",
+    "openPast": "開く",
+    "savePast": "ダウンロード",
+    "pastAll": "すべてのバージョンを表示",
+    "pastLoading": "読み込み中…",
+    "pastEmpty": "利用できる旧版はありません。",
+    "pastUnavailable": "接続を確認して履歴を開き直してください。",
+    "language": "言語",
+    "auto": "自動",
+    "help": "使い方",
+    "close": "閉じる",
+    "installApple": "Safari で「共有」→「ホーム画面に追加」→「追加」。",
+    "installAndroid": "Chrome で「⋮」をタップし、「インストール」または「ホーム画面に追加」を選んで画面の指示に従います。",
+    "download": "オフライン版 HTML を保存",
+    "browserUpdates": "ブラウザでは開くたびに更新を確認します。",
+    "updates": "インストール版は「更新を確認してインストール」を押したときだけ更新され、次回起動時に反映されます。",
+    "downloadHelp": "現在の版をオフライン用 HTML として保存します。インストール版は更新されません。更新後に再度ダウンロードしてください。",
+    "fixedVersion": "HTML ファイルはオンラインでも自動更新されません。新版を使うには再度ダウンロードしてください。",
+    "author": "TaiOne は「台湾」と響きが似ています。この小さなツールを気に入って、台湾のことも少し好きになってくれたらうれしいです。",
+    "clear": "クリア",
+    "checkUpdate": "更新を確認してインストール",
+    "checking": "確認中…",
+    "latest": "最新のバージョンです。",
+    "updated": "次回起動時に新しいバージョンが適用されます。",
+    "updateFailed": "更新できませんでした。接続を確認して再試行してください。",
+    "appTitle": "点滅・欠字診断レンズ",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "ko": {
+    "name": "한국어",
+    "pastTitle": "버전 기록",
+    "pastCurrent": "현재 버전",
+    "pastHint": "이전 버전은 새 탭에서 열리며 자동으로 업데이트되지 않습니다. 설정은 별도로 저장되며 현재 버전에는 영향을 주지 않습니다. HTML 파일도 받을 수 있습니다.",
+    "openPast": "열기",
+    "savePast": "다운로드",
+    "pastAll": "모든 버전 표시",
+    "pastLoading": "불러오는 중…",
+    "pastEmpty": "사용 가능한 이전 버전이 없습니다.",
+    "pastUnavailable": "인터넷 연결을 확인하고 버전 기록을 다시 여세요.",
+    "language": "언어",
+    "auto": "자동",
+    "help": "도움말",
+    "close": "닫기",
+    "installApple": "Safari에서 공유 → 홈 화면에 추가 → 추가를 탭하세요.",
+    "installAndroid": "Chrome에서 ⋮ 메뉴를 열고 설치 또는 홈 화면에 추가를 선택한 다음 화면 안내를 따르세요.",
+    "download": "오프라인 HTML 다운로드",
+    "browserUpdates": "브라우저에서는 열 때마다 업데이트를 확인합니다.",
+    "updates": "설치된 앱은 ‘업데이트 확인 및 설치’를 누를 때만 업데이트됩니다. 다음 실행부터 적용됩니다.",
+    "downloadHelp": "현재 버전을 오프라인 HTML로 저장합니다. 설치된 앱은 업데이트되지 않습니다. 업데이트 후 다시 다운로드하세요.",
+    "fixedVersion": "HTML 파일은 인터넷에 연결해도 자동으로 업데이트되지 않습니다. 새 버전은 다시 다운로드하세요.",
+    "author": "TaiOne은 대만의 영어 이름인 Taiwan과 발음이 비슷해요. 이 작은 도구들이 마음에 드셨다면 대만도 조금 더 좋아해 주시면 좋겠어요.",
+    "clear": "초기화",
+    "checkUpdate": "업데이트 확인 및 설치",
+    "checking": "확인 중…",
+    "latest": "최신 버전입니다.",
+    "updated": "새 버전은 다음에 열 때 적용됩니다.",
+    "updateFailed": "업데이트에 실패했습니다. 연결을 확인하고 다시 시도하세요.",
+    "appTitle": "LED 점멸·깨짐 진단기",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "es": {
+    "name": "Español",
+    "pastTitle": "Historial de versiones",
+    "pastCurrent": "Versión actual",
+    "pastHint": "Abre una versión fija en otra pestaña con ajustes independientes o descarga el archivo HTML. La versión actual no cambia.",
+    "openPast": "Abrir",
+    "savePast": "Descargar",
+    "pastAll": "Ver todas las versiones",
+    "pastLoading": "Cargando…",
+    "pastEmpty": "No hay versiones anteriores disponibles.",
+    "pastUnavailable": "Comprueba la conexión y vuelve a abrir el historial.",
+    "language": "Idioma",
+    "auto": "Automático",
+    "help": "Ayuda",
+    "close": "Cerrar",
+    "installApple": "En Safari, toca Compartir → Añadir a pantalla de inicio → Añadir.",
+    "installAndroid": "En Chrome, abre el menú ⋮, elige Instalar o Añadir a la pantalla de inicio y sigue las instrucciones.",
+    "download": "Descargar HTML sin conexión",
+    "browserUpdates": "El navegador busca actualizaciones al abrir la página.",
+    "updates": "Para actualizar la aplicación instalada, pulsa «Buscar e instalar actualizaciones». El cambio se aplicará al volver a abrirla.",
+    "downloadHelp": "Guarda la versión actual como HTML sin conexión. La descarga no actualiza la aplicación instalada. Vuelve a descargar el archivo tras actualizar.",
+    "fixedVersion": "El archivo HTML no se actualiza automáticamente, ni siquiera con conexión. Vuelve a descargarlo para obtener una versión nueva.",
+    "author": "TaiOne suena a Taiwán. Si te gustan estas pequeñas herramientas, espero que también le tomes un poco más de cariño a Taiwán.",
+    "clear": "Borrar",
+    "checkUpdate": "Buscar e instalar actualizaciones",
+    "checking": "Buscando…",
+    "latest": "Ya tienes la última versión.",
+    "updated": "La actualización se aplicará la próxima vez que abras la aplicación.",
+    "updateFailed": "No se pudo actualizar. Comprueba la conexión y vuelve a intentarlo.",
+    "appTitle": "PulseRead Diagnóstico LED",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "pt": {
+    "name": "Português",
+    "pastTitle": "Histórico de versões",
+    "pastCurrent": "Versão atual",
+    "pastHint": "Abra uma versão fixa em outra aba com configurações separadas ou baixe o arquivo HTML. A versão atual não muda.",
+    "openPast": "Abrir",
+    "savePast": "Baixar",
+    "pastAll": "Ver todas as versões",
+    "pastLoading": "Carregando…",
+    "pastEmpty": "Não há versões anteriores disponíveis.",
+    "pastUnavailable": "Confira a conexão e abra o histórico novamente.",
+    "language": "Idioma",
+    "auto": "Automático",
+    "help": "Ajuda",
+    "close": "Fechar",
+    "installApple": "No Safari, toque em Compartilhar → Adicionar à Tela de Início → Adicionar.",
+    "installAndroid": "No Chrome, abra o menu ⋮, escolha Instalar ou Adicionar à tela inicial e siga as instruções.",
+    "download": "Baixar HTML para uso offline",
+    "browserUpdates": "O navegador procura atualizações ao abrir a página.",
+    "updates": "Para atualizar o aplicativo instalado, toque em “Verificar e instalar atualizações”. A nova versão será usada na próxima abertura.",
+    "downloadHelp": "Salva a versão atual como HTML offline. O download não atualiza o aplicativo instalado. Baixe o arquivo novamente após atualizar.",
+    "fixedVersion": "O arquivo HTML não se atualiza sozinho, mesmo com internet. Baixe-o novamente para obter uma versão mais recente.",
+    "author": "TaiOne soa como Taiwan. Se você gostar destas pequenas ferramentas, espero que goste um pouquinho mais de Taiwan também.",
+    "clear": "Limpar",
+    "checkUpdate": "Verificar e instalar atualizações",
+    "checking": "Verificando…",
+    "latest": "Você já tem a versão mais recente.",
+    "updated": "A nova versão será aplicada na próxima vez que abrir o app.",
+    "updateFailed": "Falha ao atualizar. Confira a conexão e tente novamente.",
+    "appTitle": "PulseRead Diagnóstico LED",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "fr": {
+    "name": "Français",
+    "pastTitle": "Historique des versions",
+    "pastCurrent": "Version actuelle",
+    "pastHint": "Ouvrez une version fixe dans un nouvel onglet avec ses propres réglages ou téléchargez le fichier HTML. La version actuelle reste inchangée.",
+    "openPast": "Ouvrir",
+    "savePast": "Télécharger",
+    "pastAll": "Voir toutes les versions",
+    "pastLoading": "Chargement…",
+    "pastEmpty": "Aucune version antérieure disponible.",
+    "pastUnavailable": "Vérifiez votre connexion et rouvrez l’historique.",
+    "language": "Langue",
+    "auto": "Automatique",
+    "help": "Aide",
+    "close": "Fermer",
+    "installApple": "Dans Safari, touchez Partager → Sur l’écran d’accueil → Ajouter.",
+    "installAndroid": "Dans Chrome, ouvrez le menu ⋮, choisissez Installer ou Ajouter à l’écran d’accueil, puis suivez les instructions.",
+    "download": "Télécharger le fichier HTML hors ligne",
+    "browserUpdates": "Le navigateur recherche les mises à jour à chaque ouverture.",
+    "updates": "Pour mettre à jour l’application installée, choisissez « Rechercher et installer les mises à jour ». La mise à jour prendra effet à la prochaine ouverture.",
+    "downloadHelp": "Enregistre la version actuelle en HTML hors ligne sans mettre à jour l’application installée. Téléchargez à nouveau le fichier après la mise à jour.",
+    "fixedVersion": "Le fichier HTML ne se met jamais à jour automatiquement, même en ligne. Téléchargez-le à nouveau pour obtenir une version plus récente.",
+    "author": "TaiOne se prononce presque comme Taïwan. Si ces petits outils vous plaisent, j’espère qu’ils vous feront aimer Taïwan un peu plus.",
+    "clear": "Effacer",
+    "checkUpdate": "Rechercher et installer les mises à jour",
+    "checking": "Vérification…",
+    "latest": "La version est à jour.",
+    "updated": "La mise à jour s’appliquera à la prochaine ouverture.",
+    "updateFailed": "Échec de la mise à jour. Vérifiez la connexion et réessayez.",
+    "appTitle": "PulseRead Diagnostic LED",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "de": {
+    "name": "Deutsch",
+    "pastTitle": "Versionsverlauf",
+    "pastCurrent": "Aktuelle Version",
+    "pastHint": "Öffne eine feste Version mit eigenen Einstellungen in einem neuen Tab oder lade die HTML-Datei herunter. Die aktuelle Version bleibt unverändert.",
+    "openPast": "Öffnen",
+    "savePast": "Herunterladen",
+    "pastAll": "Alle Versionen anzeigen",
+    "pastLoading": "Wird geladen…",
+    "pastEmpty": "Keine älteren Versionen verfügbar.",
+    "pastUnavailable": "Prüfe die Internetverbindung und öffne den Versionsverlauf erneut.",
+    "language": "Sprache",
+    "auto": "Automatisch",
+    "help": "Hilfe",
+    "close": "Schließen",
+    "installApple": "In Safari auf Teilen → Zum Home-Bildschirm → Hinzufügen tippen.",
+    "installAndroid": "Öffne in Chrome das Menü ⋮, wähle „Installieren“ oder „Zum Startbildschirm hinzufügen“ und folge den Anweisungen.",
+    "download": "HTML für die Offline-Nutzung laden",
+    "browserUpdates": "Der Browser sucht bei jedem Öffnen nach Updates.",
+    "updates": "Zum Aktualisieren der installierten App „Updates suchen und installieren“ wählen. Die neue Version wird beim nächsten Öffnen aktiv.",
+    "downloadHelp": "Speichert die aktuelle Version als Offline-HTML. Die installierte App bleibt unverändert. Nach einem Update die Datei erneut herunterladen.",
+    "fixedVersion": "Die HTML-Datei wird auch mit Internetverbindung nicht automatisch aktualisiert. Lade sie für eine neuere Version erneut herunter.",
+    "author": "TaiOne klingt wie Taiwan. Wenn dir diese kleinen Helfer gefallen, hoffe ich, dass dir auch Taiwan ein wenig mehr ans Herz wächst.",
+    "clear": "Löschen",
+    "checkUpdate": "Updates suchen und installieren",
+    "checking": "Suche läuft…",
+    "latest": "Die Version ist aktuell.",
+    "updated": "Das Update wird beim nächsten Öffnen wirksam.",
+    "updateFailed": "Update fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.",
+    "appTitle": "PulseRead LED-Diagnose",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "it": {
+    "name": "Italiano",
+    "pastTitle": "Cronologia versioni",
+    "pastCurrent": "Versione attuale",
+    "pastHint": "Apri una versione fissa in una nuova scheda con impostazioni separate o scarica il file HTML. La versione attuale non cambia.",
+    "openPast": "Apri",
+    "savePast": "Scarica",
+    "pastAll": "Mostra tutte le versioni",
+    "pastLoading": "Caricamento…",
+    "pastEmpty": "Nessuna versione precedente disponibile.",
+    "pastUnavailable": "Controlla la connessione e riapri la cronologia.",
+    "language": "Lingua",
+    "auto": "Automatica",
+    "help": "Guida",
+    "close": "Chiudi",
+    "installApple": "In Safari tocca Condividi → Aggiungi alla schermata Home → Aggiungi.",
+    "installAndroid": "In Chrome, apri il menu ⋮, scegli Installa o Aggiungi a schermata Home e segui le istruzioni.",
+    "download": "Scarica HTML per l’uso offline",
+    "browserUpdates": "Il browser cerca aggiornamenti a ogni apertura.",
+    "updates": "Per aggiornare l’app installata, seleziona «Cerca e installa aggiornamenti». La nuova versione sarà attiva alla prossima apertura.",
+    "downloadHelp": "Salva la versione attuale come HTML offline senza aggiornare l’app installata. Scarica di nuovo il file dopo l’aggiornamento.",
+    "fixedVersion": "Il file HTML non si aggiorna da solo, nemmeno online. Scaricalo di nuovo per ottenere una versione più recente.",
+    "author": "TaiOne suona come Taiwan. Se questi piccoli strumenti ti piacciono, spero che ti facciano amare un po’ di più anche Taiwan.",
+    "clear": "Azzera",
+    "checkUpdate": "Cerca e installa aggiornamenti",
+    "checking": "Verifica in corso…",
+    "latest": "Hai già la versione più recente.",
+    "updated": "L’aggiornamento sarà applicato alla prossima apertura.",
+    "updateFailed": "Aggiornamento non riuscito. Verifica la connessione e riprova.",
+    "appTitle": "PulseRead Diagnosi LED",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "ru": {
+    "name": "Русский",
+    "pastTitle": "История версий",
+    "pastCurrent": "Текущая версия",
+    "pastHint": "Откройте версию без автообновлений в новой вкладке с отдельными настройками или скачайте HTML-файл. Текущая версия не изменится.",
+    "openPast": "Открыть",
+    "savePast": "Скачать",
+    "pastAll": "Все версии",
+    "pastLoading": "Загрузка…",
+    "pastEmpty": "Нет доступных предыдущих версий.",
+    "pastUnavailable": "Проверьте подключение и снова откройте историю версий.",
+    "language": "Язык",
+    "auto": "Автоматически",
+    "help": "Справка",
+    "close": "Закрыть",
+    "installApple": "В Safari нажмите «Поделиться» → «На экран Домой» → «Добавить».",
+    "installAndroid": "В Chrome откройте меню ⋮, выберите «Установить» или «Добавить на главный экран» и следуйте инструкциям.",
+    "download": "Скачать HTML для работы офлайн",
+    "browserUpdates": "При каждом открытии браузер проверяет обновления.",
+    "updates": "Чтобы обновить установленное приложение, нажмите «Проверить и установить обновления». Новая версия откроется при следующем запуске.",
+    "downloadHelp": "Сохраните текущую версию в автономный HTML-файл. Скачивание не обновляет установленное приложение. После обновления скачайте файл снова.",
+    "fixedVersion": "HTML-файл не обновляется автоматически даже при подключении к интернету. Чтобы получить новую версию, скачайте файл ещё раз.",
+    "author": "TaiOne созвучно слову «Тайвань». Надеюсь, если вам понравятся эти маленькие инструменты, Тайвань тоже станет вам чуточку ближе.",
+    "clear": "Сброс",
+    "checkUpdate": "Проверить и установить обновления",
+    "checking": "Проверка…",
+    "latest": "У вас последняя версия.",
+    "updated": "Новая версия будет доступна при следующем запуске.",
+    "updateFailed": "Не удалось обновить. Проверьте подключение и повторите попытку.",
+    "appTitle": "PulseRead LED-диагностика",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "tr": {
+    "name": "Türkçe",
+    "pastTitle": "Sürüm geçmişi",
+    "pastCurrent": "Geçerli sürüm",
+    "pastHint": "Ayarları ayrı tutulan sabit bir sürümü yeni sekmede açın veya HTML dosyasını indirin. Geçerli sürüm değişmez.",
+    "openPast": "Aç",
+    "savePast": "İndir",
+    "pastAll": "Tüm sürümleri göster",
+    "pastLoading": "Yükleniyor…",
+    "pastEmpty": "Önceki sürüm yok.",
+    "pastUnavailable": "Bağlantıyı kontrol edip sürüm geçmişini yeniden açın.",
+    "language": "Dil",
+    "auto": "Otomatik",
+    "help": "Yardım",
+    "close": "Kapat",
+    "installApple": "Safari’de Paylaş → Ana Ekrana Ekle → Ekle seçeneklerine dokunun.",
+    "installAndroid": "Chrome’da ⋮ menüsünü açın, Yükle veya Ana ekrana ekle seçeneğine dokunun ve talimatları izleyin.",
+    "download": "Çevrimdışı HTML dosyasını indir",
+    "browserUpdates": "Tarayıcı her açılışta güncellemeleri denetler.",
+    "updates": "Yüklü uygulamayı güncellemek için “Güncellemeleri denetle ve yükle” seçeneğine dokunun. Yeni sürüm bir sonraki açılışta etkinleşir.",
+    "downloadHelp": "Geçerli sürümü çevrimdışı HTML olarak kaydeder. Yüklü uygulama güncellenmez. Güncellemeden sonra dosyayı yeniden indirin.",
+    "fixedVersion": "HTML dosyası internete bağlıyken bile otomatik olarak güncellenmez. Yeni sürüm için dosyayı yeniden indirin.",
+    "author": "TaiOne, Tayvan gibi okunuyor. Umarım bu küçük araçları beğenir ve Tayvan’ı da biraz daha seversiniz.",
+    "clear": "Sıfırla",
+    "checkUpdate": "Güncellemeleri denetle ve yükle",
+    "checking": "Kontrol ediliyor…",
+    "latest": "Sürüm güncel.",
+    "updated": "Güncelleme bir sonraki açılışta uygulanacak.",
+    "updateFailed": "Güncelleme başarısız. Bağlantıyı kontrol edip tekrar deneyin.",
+    "appTitle": "PulseRead LED Tanı",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "ar": {
+    "name": "العربية",
+    "pastTitle": "سجل الإصدارات",
+    "pastCurrent": "الإصدار الحالي",
+    "pastHint": "افتح إصدارًا ثابتًا بإعدادات مستقلة في علامة تبويب جديدة أو نزّل ملف HTML. لن يتغير الإصدار الحالي.",
+    "openPast": "فتح",
+    "savePast": "تنزيل",
+    "pastAll": "عرض كل الإصدارات",
+    "pastLoading": "جارٍ التحميل…",
+    "pastEmpty": "لا توجد إصدارات سابقة متاحة.",
+    "pastUnavailable": "تحقق من الاتصال بالإنترنت وافتح سجل الإصدارات مجددًا.",
+    "language": "اللغة",
+    "auto": "تلقائي",
+    "help": "المساعدة",
+    "close": "إغلاق",
+    "installApple": "في Safari اختر مشاركة ← إضافة إلى الشاشة الرئيسية ← إضافة.",
+    "installAndroid": "في Chrome، افتح قائمة ⋮ واختر «تثبيت» أو «إضافة إلى الشاشة الرئيسية»، ثم اتبع التعليمات.",
+    "download": "تنزيل ملف HTML للعمل دون اتصال",
+    "browserUpdates": "يتحقق المتصفح من التحديثات عند كل فتح.",
+    "updates": "لتحديث التطبيق المثبّت، اختر «التحقق من التحديثات وتثبيتها». يسري التحديث عند فتح التطبيق مجددًا.",
+    "downloadHelp": "احفظ الإصدار الحالي كملف HTML للاستخدام دون اتصال. لا يؤدي التنزيل إلى تحديث التطبيق المثبّت. نزّل الملف مجددًا بعد التحديث.",
+    "fixedVersion": "لا يتحدّث ملف HTML تلقائيًا حتى عند الاتصال بالإنترنت. نزّله مرة أخرى للحصول على إصدار أحدث.",
+    "author": "يُشبه نطق TaiOne اسم تايوان. إذا أعجبتك هذه الأدوات الصغيرة، فأتمنى أن تحبّ تايوان أكثر قليلًا أيضًا.",
+    "clear": "مسح",
+    "checkUpdate": "التحقق من التحديثات وتثبيتها",
+    "checking": "جارٍ التحقّق…",
+    "latest": "لديك أحدث إصدار.",
+    "updated": "سيُطبَّق التحديث عند فتح التطبيق في المرة القادمة.",
+    "updateFailed": "تعذّر التحديث. تحقّق من الاتصال وحاول مجددًا.",
+    "appTitle": "عدسة نبض وتشخيص الشاشات",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "hi": {
+    "name": "हिन्दी",
+    "pastTitle": "संस्करण इतिहास",
+    "pastCurrent": "मौजूदा संस्करण",
+    "pastHint": "अलग सेटिंग वाला पुराना संस्करण नए टैब में खोलें या HTML फ़ाइल डाउनलोड करें। यह अपने आप अपडेट नहीं होगा और मौजूदा संस्करण नहीं बदलेगा।",
+    "openPast": "खोलें",
+    "savePast": "डाउनलोड करें",
+    "pastAll": "सभी संस्करण दिखाएँ",
+    "pastLoading": "लोड हो रहा है…",
+    "pastEmpty": "कोई पुराना संस्करण उपलब्ध नहीं है।",
+    "pastUnavailable": "इंटरनेट कनेक्शन जाँचें और इतिहास फिर से खोलें।",
+    "language": "भाषा",
+    "auto": "स्वचालित",
+    "help": "सहायता",
+    "close": "बंद करें",
+    "installApple": "Safari में शेयर करें → होम स्क्रीन पर जोड़ें → जोड़ें पर टैप करें।",
+    "installAndroid": "Chrome में ⋮ मेन्यू खोलें, इंस्टॉल करें या होम स्क्रीन पर जोड़ें चुनें और निर्देशों का पालन करें।",
+    "download": "ऑफ़लाइन इस्तेमाल के लिए HTML डाउनलोड करें",
+    "browserUpdates": "ब्राउज़र हर बार खोलने पर अपडेट जाँचता है।",
+    "updates": "इंस्टॉल किए गए ऐप को अपडेट करने के लिए “अपडेट देखें और इंस्टॉल करें” चुनें। अगली बार खोलने पर नया संस्करण चलेगा।",
+    "downloadHelp": "मौजूदा संस्करण को ऑफ़लाइन HTML फ़ाइल में सहेजें। डाउनलोड से इंस्टॉल किया गया ऐप अपडेट नहीं होगा। अपडेट के बाद फ़ाइल फिर डाउनलोड करें।",
+    "fixedVersion": "इंटरनेट से जुड़े होने पर भी HTML फ़ाइल अपने आप अपडेट नहीं होती। नए संस्करण के लिए इसे दोबारा डाउनलोड करें।",
+    "author": "TaiOne सुनने में ताइवान जैसा लगता है। उम्मीद है कि अगर आपको ये छोटे-छोटे टूल पसंद आएँ, तो ताइवान भी थोड़ा और प्यारा लगेगा।",
+    "clear": "रीसेट",
+    "checkUpdate": "अपडेट देखें और इंस्टॉल करें",
+    "checking": "जाँच जारी है…",
+    "latest": "आपके पास नवीनतम संस्करण है।",
+    "updated": "अगली बार ऐप खोलने पर नया संस्करण लागू होगा।",
+    "updateFailed": "अपडेट नहीं हुआ। कनेक्शन जाँचकर फिर प्रयास करें।",
+    "appTitle": "पल्सरीड एलईडी जांच",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "bn": {
+    "name": "বাংলা",
+    "pastTitle": "সংস্করণের ইতিহাস",
+    "pastCurrent": "বর্তমান সংস্করণ",
+    "pastHint": "আলাদা সেটিংসসহ পুরোনো সংস্করণ নতুন ট্যাবে খুলুন বা HTML ফাইল ডাউনলোড করুন। এটি নিজে থেকে আপডেট হবে না এবং বর্তমান সংস্করণ বদলাবে না।",
+    "openPast": "খুলুন",
+    "savePast": "ডাউনলোড",
+    "pastAll": "সব সংস্করণ দেখুন",
+    "pastLoading": "লোড হচ্ছে…",
+    "pastEmpty": "কোনো পুরোনো সংস্করণ নেই।",
+    "pastUnavailable": "ইন্টারনেট সংযোগ দেখে আবার ইতিহাস খুলুন।",
+    "language": "ভাষা",
+    "auto": "স্বয়ংক্রিয়",
+    "help": "সহায়তা",
+    "close": "বন্ধ করুন",
+    "installApple": "Safari-তে শেয়ার → হোম স্ক্রিনে যোগ করুন → যোগ করুন চাপুন।",
+    "installAndroid": "Chrome-এ ⋮ মেনু খুলুন, ইনস্টল করুন বা হোম স্ক্রিনে যোগ করুন বেছে নিন এবং নির্দেশনা অনুসরণ করুন।",
+    "download": "অফলাইনে ব্যবহারের জন্য HTML ডাউনলোড করুন",
+    "browserUpdates": "ব্রাউজার প্রতিবার খোলার সময় আপডেট খোঁজে।",
+    "updates": "ইনস্টল করা অ্যাপ আপডেট করতে “আপডেট খুঁজুন ও ইনস্টল করুন” বেছে নিন। পরের বার খুললে নতুন সংস্করণ চালু হবে।",
+    "downloadHelp": "বর্তমান সংস্করণ অফলাইন HTML ফাইল হিসেবে রাখুন। ডাউনলোড করলে ইনস্টল করা অ্যাপ আপডেট হয় না। আপডেটের পর আবার ডাউনলোড করুন।",
+    "fixedVersion": "ইন্টারনেট সংযোগ থাকলেও HTML ফাইল নিজে থেকে আপডেট হয় না। নতুন সংস্করণের জন্য আবার ডাউনলোড করুন।",
+    "author": "TaiOne নামটি শুনতে তাইওয়ানের মতো। আশা করি এই ছোট ছোট টুলগুলো আপনার ভালো লাগলে তাইওয়ানকেও আরেকটু বেশি ভালো লাগবে।",
+    "clear": "মুছুন",
+    "checkUpdate": "আপডেট খুঁজুন ও ইনস্টল করুন",
+    "checking": "যাচাই চলছে…",
+    "latest": "আপনার কাছে সর্বশেষ সংস্করণ আছে।",
+    "updated": "পরের বার অ্যাপ খুললে নতুন সংস্করণ চালু হবে।",
+    "updateFailed": "আপডেট হয়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
+    "appTitle": "পালসরিড এলইডি নির্ণয়",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "id": {
+    "name": "Bahasa Indonesia",
+    "pastTitle": "Riwayat versi",
+    "pastCurrent": "Versi saat ini",
+    "pastHint": "Buka versi tetap di tab baru dengan pengaturan terpisah atau unduh file HTML. Versi saat ini tidak berubah.",
+    "openPast": "Buka",
+    "savePast": "Unduh",
+    "pastAll": "Tampilkan semua versi",
+    "pastLoading": "Memuat…",
+    "pastEmpty": "Belum ada versi sebelumnya.",
+    "pastUnavailable": "Periksa koneksi internet dan buka kembali riwayat versi.",
+    "language": "Bahasa",
+    "auto": "Otomatis",
+    "help": "Bantuan",
+    "close": "Tutup",
+    "installApple": "Di Safari, ketuk Bagikan → Tambah ke Layar Utama → Tambah.",
+    "installAndroid": "Di Chrome, buka menu ⋮, pilih Instal atau Tambahkan ke layar utama, lalu ikuti petunjuknya.",
+    "download": "Unduh HTML untuk penggunaan offline",
+    "browserUpdates": "Browser memeriksa pembaruan setiap kali dibuka.",
+    "updates": "Untuk memperbarui aplikasi terinstal, pilih “Periksa dan instal pembaruan”. Versi baru berlaku saat aplikasi dibuka kembali.",
+    "downloadHelp": "Simpan versi saat ini sebagai HTML luring. Unduhan tidak memperbarui aplikasi terinstal. Unduh kembali setelah memperbarui aplikasi.",
+    "fixedVersion": "File HTML tidak diperbarui otomatis meskipun terhubung ke internet. Unduh lagi untuk mendapatkan versi yang lebih baru.",
+    "author": "TaiOne terdengar seperti Taiwan. Jika Anda menyukai alat-alat kecil ini, semoga Anda juga makin menyukai Taiwan.",
+    "clear": "Hapus",
+    "checkUpdate": "Periksa dan instal pembaruan",
+    "checking": "Memeriksa…",
+    "latest": "Versi sudah terbaru.",
+    "updated": "Pembaruan akan diterapkan saat aplikasi dibuka kembali.",
+    "updateFailed": "Pembaruan gagal. Periksa koneksi dan coba lagi.",
+    "appTitle": "PulseRead Diagnostik LED",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "vi": {
+    "name": "Tiếng Việt",
+    "pastTitle": "Lịch sử phiên bản",
+    "pastCurrent": "Phiên bản hiện tại",
+    "pastHint": "Mở phiên bản cố định trong thẻ mới với cài đặt riêng hoặc tải tệp HTML. Phiên bản hiện tại không thay đổi.",
+    "openPast": "Mở",
+    "savePast": "Tải xuống",
+    "pastAll": "Hiện tất cả phiên bản",
+    "pastLoading": "Đang tải…",
+    "pastEmpty": "Chưa có phiên bản cũ.",
+    "pastUnavailable": "Kiểm tra kết nối rồi mở lại lịch sử phiên bản.",
+    "language": "Ngôn ngữ",
+    "auto": "Tự động",
+    "help": "Hướng dẫn",
+    "close": "Đóng",
+    "installApple": "Trong Safari, chạm Chia sẻ → Thêm vào MH chính → Thêm.",
+    "installAndroid": "Trong Chrome, mở trình đơn ⋮, chọn Cài đặt hoặc Thêm vào màn hình chính rồi làm theo hướng dẫn.",
+    "download": "Tải tệp HTML dùng ngoại tuyến",
+    "browserUpdates": "Trình duyệt kiểm tra cập nhật mỗi khi mở.",
+    "updates": "Để cập nhật ứng dụng đã cài, chọn “Kiểm tra và cài đặt bản cập nhật”. Phiên bản mới có hiệu lực vào lần mở tiếp theo.",
+    "downloadHelp": "Lưu phiên bản hiện tại dưới dạng HTML ngoại tuyến. Việc tải xuống không cập nhật ứng dụng đã cài. Hãy tải lại tệp sau khi cập nhật.",
+    "fixedVersion": "Tệp HTML không tự cập nhật ngay cả khi có mạng. Hãy tải lại để dùng phiên bản mới hơn.",
+    "author": "TaiOne nghe gần giống Taiwan, tên tiếng Anh của Đài Loan. Nếu bạn thích những công cụ nhỏ này, hy vọng bạn cũng sẽ yêu Đài Loan thêm một chút.",
+    "clear": "Xóa",
+    "checkUpdate": "Kiểm tra và cài đặt bản cập nhật",
+    "checking": "Đang kiểm tra…",
+    "latest": "Bạn đang dùng phiên bản mới nhất.",
+    "updated": "Bản cập nhật sẽ có hiệu lực khi mở ứng dụng lần tới.",
+    "updateFailed": "Không thể cập nhật. Hãy kiểm tra kết nối và thử lại.",
+    "appTitle": "PulseRead Chẩn đoán LED",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  },
+  "th": {
+    "name": "ไทย",
+    "pastTitle": "ประวัติเวอร์ชัน",
+    "pastCurrent": "เวอร์ชันปัจจุบัน",
+    "pastHint": "เปิดเวอร์ชันเก่าที่ไม่อัปเดตอัตโนมัติในแท็บใหม่โดยแยกการตั้งค่า หรือดาวน์โหลดไฟล์ HTML เวอร์ชันปัจจุบันจะไม่เปลี่ยนแปลง",
+    "openPast": "เปิด",
+    "savePast": "ดาวน์โหลด",
+    "pastAll": "แสดงทุกเวอร์ชัน",
+    "pastLoading": "กำลังโหลด…",
+    "pastEmpty": "ไม่มีเวอร์ชันเก่าให้ใช้",
+    "pastUnavailable": "ตรวจสอบการเชื่อมต่อแล้วเปิดประวัติเวอร์ชันอีกครั้ง",
+    "language": "ภาษา",
+    "auto": "อัตโนมัติ",
+    "help": "วิธีใช้",
+    "close": "ปิด",
+    "installApple": "ใน Safari แตะแชร์ → เพิ่มไปยังหน้าจอโฮม → เพิ่ม",
+    "installAndroid": "ใน Chrome ให้เปิดเมนู ⋮ เลือกติดตั้งหรือเพิ่มลงในหน้าจอหลัก แล้วทำตามคำแนะนำ",
+    "download": "ดาวน์โหลด HTML สำหรับใช้ออฟไลน์",
+    "browserUpdates": "เบราว์เซอร์จะตรวจสอบการอัปเดตทุกครั้งที่เปิด",
+    "updates": "หากต้องการอัปเดตแอปที่ติดตั้ง ให้เลือก “ตรวจสอบและติดตั้งการอัปเดต” เวอร์ชันใหม่จะมีผลเมื่อเปิดครั้งถัดไป",
+    "downloadHelp": "บันทึกเวอร์ชันปัจจุบันเป็นไฟล์ HTML ออฟไลน์ การดาวน์โหลดจะไม่อัปเดตแอปที่ติดตั้ง โปรดดาวน์โหลดไฟล์อีกครั้งหลังอัปเดต",
+    "fixedVersion": "ไฟล์ HTML จะไม่อัปเดตอัตโนมัติแม้จะเชื่อมต่ออินเทอร์เน็ต หากต้องการเวอร์ชันใหม่ ให้ดาวน์โหลดอีกครั้ง",
+    "author": "TaiOne ออกเสียงคล้ายกับคำว่าไต้หวัน ถ้าคุณชอบเครื่องมือเล็ก ๆ เหล่านี้ ก็หวังว่าคุณจะชอบไต้หวันมากขึ้นอีกนิดด้วย",
+    "clear": "ล้าง",
+    "checkUpdate": "ตรวจสอบและติดตั้งการอัปเดต",
+    "checking": "กำลังตรวจสอบ…",
+    "latest": "คุณใช้เวอร์ชันล่าสุดแล้ว",
+    "updated": "เวอร์ชันใหม่จะมีผลเมื่อเปิดแอปครั้งถัดไป",
+    "updateFailed": "อัปเดตไม่สำเร็จ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+    "appTitle": "เครื่องอ่านชีพจรและซ่อมเลข LED",
+    "appSubtitle": "Optical PWM Repair & LED Pulse Scope",
+    "moreApps": "Explore other apps by TaiOne ↗",
+    "shareApp": "Share this tool",
+    "modeRepair": "Repair Digits",
+    "modePulse": "Pulse Scope",
+    "sourceDemo": "Demo Sim",
+    "sourceLive": "Live Camera",
+    "switchToCamera": "Use Camera",
+    "switchToDemo": "Use Demo",
+    "presetLabel": "Demo Scene",
+    "presetFreezer": "Freezer -18.4",
+    "presetErrcode": "Fault E-04",
+    "presetLcd": "Dark LCD 10:42",
+    "polarityBright": "Bright on Dark (LED)",
+    "polarityDark": "Dark on Bright (LCD)",
+    "captureRepair": "Capture 0.2s (10 frames)",
+    "capturingRepair": "Stacking frames…",
+    "capturePulse": "Sample 4s Pulse",
+    "capturingPulse": "Sampling…",
+    "clearProbes": "Clear Probes",
+    "probeHint": "Tap 1–3 fault LEDs on screen to drop CH1–CH3 probes.",
+    "repairHint": "Aim the reticle over flickering 7-segment digits, then tap capture.",
+    "cardEmptyTitle": "Ready to diagnose",
+    "cardEmptyBody": "Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.",
+    "cardTitleRepair": "PWM Multi-Frame Repair",
+    "cardTitlePulse": "LED Pulse Oscilloscope",
+    "beforeLabel": "Single Frame (Before)",
+    "afterLabel": "Stacked (After)",
+    "notePlaceholder": "Optional note (e.g. B1 Freezer / Alarm LED)",
+    "shareCard": "Share Card",
+    "downloadPng": "Save PNG",
+    "copySummary": "Copy Summary",
+    "retake": "Retake",
+    "copiedToast": "Summary copied.",
+    "savedToast": "PNG saved. Ready to send in LINE.",
+    "sharedToast": "Diagnostic card shared.",
+    "copyFailToast": "Copy failed. Select the summary text manually.",
+    "cameraFailToast": "Camera unavailable or blocked — running Demo simulator.",
+    "cameraDeniedToast": "Camera requires HTTPS or permission — using Demo simulator.",
+    "demoBadge": "DEMO SIGNAL",
+    "liveBadge": "LIVE CAM",
+    "framesLabel": "Frames",
+    "jitterLabel": "Max shift",
+    "gainLabel": "Signal gain",
+    "ambientLabel": "Ambient RMS",
+    "fpsLabel": "Sample rate",
+    "stateOn": "CONSTANT ON",
+    "stateOff": "CONSTANT OFF",
+    "stateBlink": "BLINKING",
+    "patternSteadyOn": "Steady ON",
+    "patternSteadyOff": "Steady OFF",
+    "patternRegular": "Regular pulse",
+    "patternBurst": "{n}-flash burst · {gap}ms gap",
+    "patternInsufficient": "Too few frames",
+    "flashesUnit": "flashes",
+    "nyquistNote": "Fast blink near camera Nyquist limit — confirm visually if > 8 Hz.",
+    "localPrivacy": "100% Local · Zero Upload · No Video Saved",
+    "probeLimitToast": "Up to 3 probes (CH1–CH3). Tap a probe ring to remove it.",
+    "needProbeToast": "Tap at least one LED to place a probe first.",
+    "linkCopiedToast": "App link copied.",
+    "errorTitle": "Something unexpected happened",
+    "errorReset": "Reload app",
+    "helpRepairTitle": "Repair Digits (0.2s)",
+    "helpRepairBody": "Aim the reticle at a flickering freezer, AC or meter **7-segment screen** and press **Capture 0.2s**. PulseRead aligns 10 frames via 1D projection cross-correlation and applies **Temporal Max** (or **Min** for dark LCDs) to reconstruct broken digits without guessing.",
+    "helpPulseTitle": "Pulse Scope (4s)",
+    "helpPulseBody": "Tap **1 to 3 fault LEDs** to drop **CH1–CH3** dual-ring probes. Press **Sample 4s** to plot the **ON/OFF square wave**, frequency, duty cycle and burst blink code. The outer ring automatically subtracts overhead fluorescent flicker.",
+    "helpDemoTitle": "Demo Simulator & Privacy",
+    "helpDemoBody": "Without a camera (or on HTTP/desktop), PulseRead runs a **real-time optical simulator** feeding PWM-flickering digits and ambient-noisy LEDs into the exact same DSP engine. **Zero images leave your device**, and no video files are recorded.",
+    "helpShareTitle": "Export to LINE (~50KB)",
+    "helpShareBody": "Every scan renders a compact **PNG diagnostic card** (usually 30–80KB instead of a 30MB video). Use **Share Card**, **Save PNG**, or **Copy Summary** to send directly to technicians or colleagues."
+  }
+};
+
+function matchLanguage(tag) {
+  if (!tag) return;
+  const [base, ...parts] = tag.toLowerCase().replaceAll('_', '-').split('-');
+  if (base === 'zh') {
+    if (parts.includes('hant')) return 'zh-TW';
+    if (parts.includes('hans')) return 'zh-CN';
+    return parts.some(part => ['tw', 'hk', 'mo'].includes(part)) ? 'zh-TW' : 'zh-CN';
+  }
+  if (Object.hasOwn(messages, base)) return base;
+}
+
+function detectLanguage(preferences, language) {
+  const primary = preferences?.[0] || language;
+  return matchLanguage(primary) || 'en';
+}
+
+if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, detectLanguage };
+</script>
+<script>
+'use strict';
+
+// Pure local optical DSP engine for PulseRead.
+// Zero network access, zero ML/OCR guessing, deterministic physics only.
+const PulseDSP = (() => {
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+  function toGray(rgba, w, h) {
+    const gray = new Float32Array(w * h);
+    for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+      gray[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+    }
+    return gray;
+  }
+
+  function frameEnergy(gray, polarity) {
+    // High-contrast signal energy so we never pick a blank PWM-off frame as reference.
+    let min = 255;
+    let max = 0;
+    let sum = 0;
+    for (let i = 0; i < gray.length; i++) {
+      const v = gray[i];
+      sum += v;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    const mean = sum / gray.length;
+    let energy = 0;
+    for (let i = 0; i < gray.length; i++) {
+      const d = polarity === 'dark' ? mean - gray[i] : gray[i] - mean;
+      if (d > 0) energy += d * d;
+    }
+    return { energy, min, max, mean, range: max - min };
+  }
+
+  function computeProjections(gray, w, h) {
+    const px = new Float32Array(w);
+    const py = new Float32Array(h);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let rowSum = 0;
+      for (let x = 0; x < w; x++) {
+        const v = gray[row + x];
+        px[x] += v;
+        rowSum += v;
+      }
+      py[y] = rowSum;
+    }
+    return { px, py };
+  }
+
+  function znccShift1D(ref, cur, maxShift) {
+    const n = ref.length;
+    let refSum = 0;
+    for (let i = 0; i < n; i++) refSum += ref[i];
+    const refMean = refSum / n;
+
+    let bestShift = 0;
+    let bestScore = -Infinity;
+    const lim = Math.min(maxShift, Math.floor(n / 4));
+
+    for (let s = -lim; s <= lim; s++) {
+      const start = Math.max(0, -s);
+      const end = Math.min(n, n - s);
+      if (end - start < 4) continue;
+      let rSum = 0;
+      let cSum = 0;
+      const count = end - start;
+      for (let i = start; i < end; i++) {
+        rSum += ref[i];
+        cSum += cur[i + s];
+      }
+      const rMean = rSum / count;
+      const cMean = cSum / count;
+      let num = 0;
+      let rDen = 0;
+      let cDen = 0;
+      for (let i = start; i < end; i++) {
+        const dr = ref[i] - rMean;
+        const dc = cur[i + s] - cMean;
+        num += dr * dc;
+        rDen += dr * dr;
+        cDen += dc * dc;
+      }
+      const denom = Math.sqrt(rDen * cDen);
+      // Slight tie-breaker toward zero shift when flat
+      const score = denom > 1e-6 ? num / denom - Math.abs(s) * 0.002 : -Math.abs(s) * 0.01 - (refMean * 0);
+      if (score > bestScore) {
+        bestScore = score;
+        bestShift = s;
+      }
+    }
+    return { shift: bestShift, score: Number.isFinite(bestScore) ? bestScore : 0 };
+  }
+
+  function shiftRGBA(rgba, w, h, dx, dy, fillRgb) {
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      const sy = clamp(y + dy, 0, h - 1);
+      for (let x = 0; x < w; x++) {
+        const sx = clamp(x + dx, 0, w - 1);
+        const dst = (y * w + x) * 4;
+        const outOfBounds = x + dx < 0 || x + dx >= w || y + dy < 0 || y + dy >= h;
+        if (outOfBounds && fillRgb) {
+          out[dst] = fillRgb[0];
+          out[dst + 1] = fillRgb[1];
+          out[dst + 2] = fillRgb[2];
+          out[dst + 3] = 255;
+        } else {
+          const src = (sy * w + sx) * 4;
+          out[dst] = rgba[src];
+          out[dst + 1] = rgba[src + 1];
+          out[dst + 2] = rgba[src + 2];
+          out[dst + 3] = 255;
+        }
+      }
+    }
+    return out;
+  }
+
+  function activeCoverage(gray, polarity, lowT, highT) {
+    const thresh = polarity === 'dark'
+      ? lowT + (highT - lowT) * 0.42
+      : lowT + (highT - lowT) * 0.58;
+    let active = 0;
+    for (let i = 0; i < gray.length; i++) {
+      if (polarity === 'dark' ? gray[i] < thresh : gray[i] > thresh) active++;
+    }
+    return active / gray.length;
+  }
+
+  function percentile(sorted, p) {
+    if (!sorted.length) return 0;
+    const idx = clamp(Math.floor(p * (sorted.length - 1)), 0, sorted.length - 1);
+    return sorted[idx];
+  }
+
+  function contrastStretchRGBA(rgba, w, h) {
+    const gray = toGray(rgba, w, h);
+    const sorted = Array.from(gray).sort((a, b) => a - b);
+    const pLo = percentile(sorted, 0.04);
+    const pHi = percentile(sorted, 0.992);
+    const span = Math.max(24, pHi - pLo);
+    const out = new Uint8ClampedArray(rgba.length);
+    for (let i = 0; i < rgba.length; i += 4) {
+      out[i] = clamp(Math.round(((rgba[i] - pLo) / span) * 255), 0, 255);
+      out[i + 1] = clamp(Math.round(((rgba[i + 1] - pLo) / span) * 255), 0, 255);
+      out[i + 2] = clamp(Math.round(((rgba[i + 2] - pLo) / span) * 255), 0, 255);
+      out[i + 3] = 255;
+    }
+    return out;
+  }
+
+  /**
+   * Fuse 8-12 ROI frames using 1D projection ZNCC alignment + Temporal Max (LED) or Min (LCD).
+   * frames: Array<{ data: Uint8ClampedArray, width: number, height: number, t: number }>
+   */
+  function fuseRepairFrames(frames, polarity = 'bright', maxShift = 6) {
+    if (!frames || !frames.length) throw Error('No frames to fuse');
+    const w = frames[0].width;
+    const h = frames[0].height;
+    const isDark = polarity === 'dark';
+
+    const grays = frames.map(f => toGray(f.data, w, h));
+    const energies = grays.map(g => frameEnergy(g, polarity));
+
+    // Anchor on the highest-energy frame so alignment has maximum visible structure
+    let refIdx = 0;
+    for (let i = 1; i < energies.length; i++) {
+      if (energies[i].energy > energies[refIdx].energy) refIdx = i;
+    }
+    const refProj = computeProjections(grays[refIdx], w, h);
+
+    // Estimate background fill from border median of reference frame
+    const bgFill = isDark ? [210, 218, 200] : [14, 18, 16];
+
+    const fused = new Uint8ClampedArray(frames[refIdx].data);
+    const shifts = [];
+    let maxAbsShift = 0;
+
+    for (let i = 0; i < frames.length; i++) {
+      let dx = 0;
+      let dy = 0;
+      if (i !== refIdx) {
+        const curProj = computeProjections(grays[i], w, h);
+        const sx = znccShift1D(refProj.px, curProj.px, maxShift);
+        const sy = znccShift1D(refProj.py, curProj.py, maxShift);
+        dx = sx.shift;
+        dy = sy.shift;
+      }
+      shifts.push({ dx, dy });
+      maxAbsShift = Math.max(maxAbsShift, Math.abs(dx), Math.abs(dy));
+
+      const aligned = (dx === 0 && dy === 0)
+        ? frames[i].data
+        : shiftRGBA(frames[i].data, w, h, dx, dy, bgFill);
+
+      // Fuse per pixel in luminance domain preserving the brightest (or darkest) true RGB sample
+      for (let p = 0; p < aligned.length; p += 4) {
+        const curY = 0.299 * aligned[p] + 0.587 * aligned[p + 1] + 0.114 * aligned[p + 2];
+        const fusY = 0.299 * fused[p] + 0.587 * fused[p + 1] + 0.114 * fused[p + 2];
+        if (isDark ? curY < fusY : curY > fusY) {
+          fused[p] = aligned[p];
+          fused[p + 1] = aligned[p + 1];
+          fused[p + 2] = aligned[p + 2];
+          fused[p + 3] = 255;
+        }
+      }
+    }
+
+    const stretched = contrastStretchRGBA(fused, w, h);
+    const fusedGray = toGray(fused, w, h);
+    let globalLo = 255;
+    let globalHi = 0;
+    for (let i = 0; i < fusedGray.length; i++) {
+      if (fusedGray[i] < globalLo) globalLo = fusedGray[i];
+      if (fusedGray[i] > globalHi) globalHi = fusedGray[i];
+    }
+
+    // Pick a typical broken single frame (lowest non-empty coverage) for honest Before/After proof
+    let worstIdx = 0;
+    let worstCov = Infinity;
+    let covSum = 0;
+    for (let i = 0; i < grays.length; i++) {
+      const cov = activeCoverage(grays[i], polarity, globalLo, globalHi);
+      covSum += cov;
+      if (cov < worstCov) {
+        worstCov = cov;
+        worstIdx = i;
+      }
+    }
+    const fusedCov = activeCoverage(fusedGray, polarity, globalLo, globalHi);
+    const meanSingleCov = covSum / grays.length;
+    const coverageGainPct = meanSingleCov > 0.002
+      ? Math.max(0, Math.round(((fusedCov - meanSingleCov) / meanSingleCov) * 100))
+      : 0;
+
+    const durationMs = frames.length > 1
+      ? Math.max(1, Math.round(frames[frames.length - 1].t - frames[0].t))
+      : 0;
+
+    return {
+      width: w,
+      height: h,
+      polarity,
+      frameCount: frames.length,
+      durationMs,
+      refIdx,
+      worstIdx,
+      maxAbsShift,
+      shifts,
+      worstRaw: new Uint8ClampedArray(frames[worstIdx].data),
+      fusedRaw: fused,
+      fusedStretched: stretched,
+      meanSingleCov,
+      fusedCov,
+      coverageGainPct
+    };
+  }
+
+  /**
+   * Measure a single LED probe inside a 32x32px ROI with dual-ring ambient subtraction.
+   * Core disk: r <= 6px; Ambient reference ring: 10px <= r <= 15px (trimmed mean).
+   */
+  function measureDualRingFromPatch(patchRGBA, size = 32) {
+    const half = size / 2;
+    const coreVals = [];
+    const ringVals = [];
+    let coreR = 0;
+    let coreG = 0;
+    let coreB = 0;
+
+    for (let y = 0; y < size; y++) {
+      const dy = y + 0.5 - half;
+      for (let x = 0; x < size; x++) {
+        const dx = x + 0.5 - half;
+        const r = Math.hypot(dx, dy);
+        const p = (y * size + x) * 4;
+        const rr = patchRGBA[p];
+        const gg = patchRGBA[p + 1];
+        const bb = patchRGBA[p + 2];
+        const luma = 0.299 * rr + 0.587 * gg + 0.114 * bb;
+        // Blend max-channel peak with luminance so saturated red/green/amber LEDs stay high SNR
+        const peak = Math.max(rr, gg, bb);
+        const sig = 0.55 * luma + 0.45 * peak;
+
+        if (r <= 6) {
+          coreVals.push(sig);
+          coreR += rr;
+          coreG += gg;
+          coreB += bb;
+        } else if (r >= 10 && r <= 15) {
+          ringVals.push(sig);
+        }
+      }
+    }
+
+    const coreMean = coreVals.length
+      ? coreVals.reduce((a, b) => a + b, 0) / coreVals.length
+      : 0;
+    const coreCount = Math.max(1, coreVals.length);
+
+    // Trimmed mean (drop top/bottom 15%) for ring so nearby bright reflections don't bias ambient level
+    ringVals.sort((a, b) => a - b);
+    const trim = Math.floor(ringVals.length * 0.15);
+    const sliced = ringVals.slice(trim, ringVals.length - trim || ringVals.length);
+    const ringMean = sliced.length
+      ? sliced.reduce((a, b) => a + b, 0) / sliced.length
+      : 0;
+
+    return {
+      core: coreMean,
+      ambient: ringMean,
+      diff: coreMean - ringMean,
+      rgb: [
+        Math.round(coreR / coreCount),
+        Math.round(coreG / coreCount),
+        Math.round(coreB / coreCount)
+      ]
+    };
+  }
+
+  function median(nums) {
+    if (!nums.length) return 0;
+    const s = [...nums].sort((a, b) => a - b);
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  }
+
+  function rmsStd(nums) {
+    if (nums.length < 2) return 0;
+    const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
+    const v = nums.reduce((a, b) => a + (b - mean) * (b - mean), 0) / nums.length;
+    return Math.sqrt(v);
+  }
+
+  /**
+   * Convert differential LED intensity sequence into clean binary square wave + fault metrics.
+   * timestamps are in milliseconds.
+   */
+  function analyzePulseChannel(diffSamples, timestamps, ambientSamples = [], coreSamples = []) {
+    const n = diffSamples.length;
+    if (n < 6 || timestamps.length !== n) {
+      return {
+        state: 'OFF',
+        pulseCount: 0,
+        freqHz: 0,
+        periodMs: 0,
+        dutyPct: 0,
+        onMedianMs: 0,
+        offMedianMs: 0,
+        burstSize: 0,
+        burstGapMs: 0,
+        patternKey: 'insufficient',
+        fps: 0,
+        nyquistWarn: false,
+        ambientRms: 0,
+        snr: 0,
+        binary: new Array(n).fill(0),
+        threshold: 0,
+        minVal: 0,
+        maxVal: 0,
+        durationMs: 0
+      };
+    }
+
+    const durationMs = Math.max(1, timestamps[n - 1] - timestamps[0]);
+    const fps = Math.round(((n - 1) / durationMs) * 10000) / 10;
+    const sorted = [...diffSamples].sort((a, b) => a - b);
+    const pLo = percentile(sorted, 0.12);
+    const pHi = percentile(sorted, 0.88);
+    const minVal = sorted[0];
+    const maxVal = sorted[n - 1];
+    const dynRange = pHi - pLo;
+    const ambientRms = Math.round(rmsStd(ambientSamples) * 10) / 10;
+
+    // Flat signal detection: steady ON vs steady OFF
+    const meanDiff = diffSamples.reduce((a, b) => a + b, 0) / n;
+    const flatLimit = 18;
+    if (dynRange < flatLimit) {
+      const state = meanDiff > 28 ? 'ON' : 'OFF';
+      return {
+        state,
+        pulseCount: 0,
+        freqHz: 0,
+        periodMs: 0,
+        dutyPct: state === 'ON' ? 100 : 0,
+        onMedianMs: state === 'ON' ? Math.round(durationMs) : 0,
+        offMedianMs: state === 'OFF' ? Math.round(durationMs) : 0,
+        burstSize: 0,
+        burstGapMs: 0,
+        patternKey: state === 'ON' ? 'steadyOn' : 'steadyOff',
+        fps,
+        nyquistWarn: false,
+        ambientRms,
+        snr: 0,
+        binary: new Array(n).fill(state === 'ON' ? 1 : 0),
+        threshold: meanDiff,
+        minVal,
+        maxVal,
+        durationMs: Math.round(durationMs)
+      };
+    }
+
+    // Hysteresis threshold around midpoint
+    const mid = (pLo + pHi) * 0.5;
+    const hiT = mid + dynRange * 0.12;
+    const loT = mid - dynRange * 0.12;
+    const rawBin = new Array(n);
+    let cur = diffSamples[0] >= mid ? 1 : 0;
+    for (let i = 0; i < n; i++) {
+      if (cur === 0 && diffSamples[i] >= hiT) cur = 1;
+      else if (cur === 1 && diffSamples[i] <= loT) cur = 0;
+      rawBin[i] = cur;
+    }
+
+    // 1-sample glitch debounce (ignore isolated single-frame spikes)
+    const binary = [...rawBin];
+    for (let i = 1; i < n - 1; i++) {
+      if (rawBin[i] !== rawBin[i - 1] && rawBin[i] !== rawBin[i + 1]) {
+        binary[i] = rawBin[i - 1];
+      }
+    }
+
+    // Extract ON / OFF intervals and rising edges
+    const onDurs = [];
+    const offDurs = [];
+    const riseTimes = [];
+    let segStart = timestamps[0];
+    let segVal = binary[0];
+    let onTime = 0;
+
+    for (let i = 1; i < n; i++) {
+      const dt = timestamps[i] - timestamps[i - 1];
+      if (binary[i - 1] === 1) onTime += dt;
+      if (binary[i] !== segVal) {
+        const edgeT = (timestamps[i - 1] + timestamps[i]) * 0.5;
+        const dur = edgeT - segStart;
+        if (segVal === 1) {
+          if (segStart > timestamps[0]) onDurs.push(dur);
+        } else {
+          if (segStart > timestamps[0]) offDurs.push(dur);
+          riseTimes.push(edgeT);
+        }
+        segStart = edgeT;
+        segVal = binary[i];
+      }
+    }
+    if (binary[n - 1] === 1) {
+      // Account trailing segment softly without corrupting interior median
+    }
+
+    const pulseCount = riseTimes.length;
+    const dutyPct = clamp(Math.round((onTime / durationMs) * 100), 0, 100);
+    const onMedianMs = Math.round(median(onDurs));
+    const offMedianMs = Math.round(median(offDurs));
+    const freqHz = pulseCount >= 2
+      ? Math.round(((pulseCount - 1) / ((riseTimes[pulseCount - 1] - riseTimes[0]) / 1000)) * 100) / 100
+      : Math.round((pulseCount / (durationMs / 1000)) * 100) / 100;
+    const periodMs = freqHz > 0 ? Math.round(1000 / freqHz) : 0;
+
+    // Detect grouped burst fault blink codes (e.g. 3-flash burst followed by long pause)
+    let burstSize = 0;
+    let burstGapMs = 0;
+    let patternKey = 'blinking';
+    if (offDurs.length >= 2) {
+      const maxOff = Math.max(...offDurs);
+      const minOff = Math.min(...offDurs);
+      if (maxOff > minOff * 1.9 && maxOff > 380) {
+        const gapThresh = (maxOff + minOff) * 0.55;
+        const groups = [];
+        let gCount = 1;
+        for (let i = 1; i < riseTimes.length; i++) {
+          const dt = riseTimes[i] - riseTimes[i - 1];
+          const gapEstimate = dt - (onMedianMs || 0);
+          if (gapEstimate > gapThresh) {
+            groups.push(gCount);
+            gCount = 1;
+          } else {
+            gCount++;
+          }
+        }
+        groups.push(gCount);
+        // Drop partial leading/trailing groups if interior groups exist
+        const interior = groups.length >= 3 ? groups.slice(1, -1) : groups;
+        const medGroup = Math.round(median(interior));
+        if (medGroup >= 2) {
+          burstSize = medGroup;
+          burstGapMs = Math.round(maxOff);
+          patternKey = 'burst';
+        }
+      }
+    }
+    if (patternKey === 'blinking' && freqHz >= 0.2) {
+      patternKey = 'regular';
+    }
+
+    const rawNoise = coreSamples.length ? rmsStd(ambientSamples) : ambientRms;
+    const snr = Math.round((dynRange / Math.max(1, rawNoise)) * 10) / 10;
+    const nyquistWarn = fps > 0 && freqHz > fps * 0.22;
+
+    return {
+      state: 'BLINKING',
+      pulseCount,
+      freqHz,
+      periodMs,
+      dutyPct,
+      onMedianMs,
+      offMedianMs,
+      burstSize,
+      burstGapMs,
+      patternKey,
+      fps,
+      nyquistWarn,
+      ambientRms,
+      snr,
+      binary,
+      threshold: mid,
+      minVal,
+      maxVal,
+      durationMs: Math.round(durationMs)
+    };
+  }
+
+  return {
+    toGray,
+    computeProjections,
+    znccShift1D,
+    shiftRGBA,
+    fuseRepairFrames,
+    measureDualRingFromPatch,
+    analyzePulseChannel,
+    clamp
+  };
+})();
+
+if (typeof module !== 'undefined') module.exports = PulseDSP;
+</script>
+<script>
+'use strict';
+
+// Interactive synthetic optical simulator for PulseRead.
+// Generates REAL PWM-flickering 7-segment frames with hand-shake jitter AND
+// blinking fault LEDs with 60Hz-beating ambient overhead light flicker, so
+// desktop / headless browsers run the exact same PulseDSP pixel pipeline.
+const PulseSim = (() => {
+  // Segment map: a(top), b(tr), c(br), d(bot), e(bl), f(tl), g(mid)
+  const SEG_MAP = {
+    '0': 'abcdef',
+    '1': 'bc',
+    '2': 'abged',
+    '3': 'abgcd',
+    '4': 'fgbc',
+    '5': 'afgcd',
+    '6': 'afgedc',
+    '7': 'abc',
+    '8': 'abcdefg',
+    '9': 'abcdfg',
+    '-': 'g',
+    'E': 'afged',
+    'C': 'afed',
+    ' ': ''
+  };
+
+  const REPAIR_PRESETS = {
+    freezer: {
+      id: 'freezer',
+      text: '-18.4',
+      polarity: 'bright',
+      bg: '#0c1613',
+      bezel: '#182622',
+      lit: '#47f0a6',
+      dim: '#12261e',
+      label: '-18.4 °C'
+    },
+    errcode: {
+      id: 'errcode',
+      text: 'E-04',
+      polarity: 'bright',
+      bg: '#140c0c',
+      bezel: '#251717',
+      lit: '#ff5d4d',
+      dim: '#281313',
+      label: 'E-04'
+    },
+    lcd: {
+      id: 'lcd',
+      text: '10:42',
+      polarity: 'dark',
+      bg: '#c7d4b8',
+      bezel: '#a8b798',
+      lit: '#1b2419',
+      dim: '#bac7aa',
+      label: '10:42'
+    }
+  };
+
+  // Fixed panel geometry inside 640x400 logical canvas
+  const PANEL = { w: 640, h: 400 };
+  const PULSE_LEDS = [
+    { id: 'ch1', name: 'ALM', color: '#ff4f3f', glow: 'rgba(255,79,63,', nx: 0.28, ny: 0.48 },
+    { id: 'ch2', name: 'COM', color: '#f4a62a', glow: 'rgba(244,166,42,', nx: 0.50, ny: 0.48 },
+    { id: 'ch3', name: 'PWR', color: '#38d996', glow: 'rgba(56,217,150,', nx: 0.72, ny: 0.48 }
+  ];
+
+  function drawSegment(ctx, x, y, w, h, seg, color) {
+    const t = Math.max(4, Math.round(w * 0.17));
+    const pad = 2;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    switch (seg) {
+      case 'a':
+        ctx.roundRect(x + t, y, w - t * 2, t, t * 0.35); break;
+      case 'd':
+        ctx.roundRect(x + t, y + h - t, w - t * 2, t, t * 0.35); break;
+      case 'g':
+        ctx.roundRect(x + t, y + (h - t) / 2, w - t * 2, t, t * 0.35); break;
+      case 'f':
+        ctx.roundRect(x, y + t * 0.6 + pad, t, h / 2 - t * 0.9 - pad, t * 0.35); break;
+      case 'b':
+        ctx.roundRect(x + w - t, y + t * 0.6 + pad, t, h / 2 - t * 0.9 - pad, t * 0.35); break;
+      case 'e':
+        ctx.roundRect(x, y + h / 2 + t * 0.3 + pad, t, h / 2 - t * 0.9 - pad, t * 0.35); break;
+      case 'c':
+        ctx.roundRect(x + w - t, y + h / 2 + t * 0.3 + pad, t, h / 2 - t * 0.9 - pad, t * 0.35); break;
+    }
+    ctx.fill();
+  }
+
+  function renderRepairFrame(ctx, w, h, tMs, presetId = 'freezer', frameIndex = 0) {
+    const preset = REPAIR_PRESETS[presetId] || REPAIR_PRESETS.freezer;
+    // Outer industrial chassis
+    ctx.fillStyle = '#222b27';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle chassis brushed lines
+    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+    for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 1);
+
+    // Simulated hand-shake drift (±3px x, ±2px y) so 1D ZNCC alignment does real work
+    const jx = Math.round(Math.sin(tMs * 0.0043 + frameIndex * 1.1) * 5 + Math.cos(tMs * 0.0091) * 2);
+    const jy = Math.round(Math.cos(tMs * 0.0037 + frameIndex * 0.9) * 3 + Math.sin(tMs * 0.0079) * 1.5);
+
+    const panelW = Math.round(w * 0.72);
+    const panelH = Math.round(h * 0.44);
+    const px = Math.round((w - panelW) / 2) + jx;
+    const py = Math.round((h - panelH) / 2) + jy;
+
+    // Metallic bezel
+    ctx.fillStyle = preset.bezel;
+    ctx.beginPath();
+    ctx.roundRect(px - 18, py - 18, panelW + 36, panelH + 36, 18);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Recessed screen glass
+    ctx.fillStyle = preset.bg;
+    ctx.beginPath();
+    ctx.roundRect(px, py, panelW, panelH, 10);
+    ctx.fill();
+
+    // Small engraved screw dots on corners
+    ctx.fillStyle = 'rgba(180,195,186,0.22)';
+    for (const [sx, sy] of [[px - 6, py - 6], [px + panelW + 6, py - 6], [px - 6, py + panelH + 6], [px + panelW + 6, py + panelH + 6]]) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Characters layout
+    const chars = preset.text.split('');
+    const digitCount = chars.filter(c => c !== '.' && c !== ':').length;
+    const slotW = (panelW * 0.84) / digitCount;
+    const digitW = slotW * 0.72;
+    const digitH = panelH * 0.66;
+    const startX = px + panelW * 0.08 + (slotW - digitW) / 2;
+    const startY = py + (panelH - digitH) / 2;
+
+    // PWM scan wave: only ~38% of segments illuminate in any single frame.
+    // Cycling deterministically by frameIndex covers all 4 scan phases across 8-12 frames.
+    const phase = ((frameIndex | 0) % 4 + 4) % 4;
+
+    let dIdx = 0;
+    for (let ci = 0; ci < chars.length; ci++) {
+      const ch = chars[ci];
+      if (ch === '.') {
+        const dotLit = ((dIdx + phase) % 3) === 0;
+        ctx.fillStyle = dotLit ? preset.lit : preset.dim;
+        ctx.beginPath();
+        ctx.arc(startX + dIdx * slotW - (slotW - digitW) * 0.45, startY + digitH - 6, 6, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      if (ch === ':') {
+        const colonLit = phase % 2 === 0;
+        ctx.fillStyle = colonLit ? preset.lit : preset.dim;
+        const cx = startX + dIdx * slotW - (slotW - digitW) * 0.45;
+        ctx.beginPath();
+        ctx.arc(cx, startY + digitH * 0.34, 5.5, 0, Math.PI * 2);
+        ctx.arc(cx, startY + digitH * 0.68, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+
+      const dx = startX + dIdx * slotW;
+      const active = SEG_MAP[ch] || '';
+      const allSegs = 'abcdefg';
+      for (let si = 0; si < allSegs.length; si++) {
+        const s = allSegs[si];
+        const isTarget = active.includes(s);
+        // Multiplexed PWM scan: each phase lights a subset of segments (guaranteed coverage over 4 phases)
+        const pwmOn = ((dIdx + si) % 4) === phase || (((dIdx + si + 1) % 4) === phase && (si % 2 === 0));
+        const lit = isTarget && pwmOn;
+        if (lit && preset.polarity === 'bright') {
+          ctx.shadowColor = preset.lit;
+          ctx.shadowBlur = 10;
+        } else {
+          ctx.shadowBlur = 0;
+        }
+        drawSegment(ctx, dx, startY, digitW, digitH, s, lit ? preset.lit : preset.dim);
+      }
+      ctx.shadowBlur = 0;
+      dIdx++;
+    }
+
+    // Subtle rolling shutter dark/bright band
+    const bandY = ((tMs * 0.42) % (panelH + 60)) - 30;
+    const grad = ctx.createLinearGradient(0, py + bandY - 22, 0, py + bandY + 22);
+    if (preset.polarity === 'bright') {
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.5, 'rgba(0,0,0,0.42)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+    } else {
+      grad.addColorStop(0, 'rgba(255,255,255,0)');
+      grad.addColorStop(0.5, 'rgba(255,255,255,0.22)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(px, py, panelW, panelH);
+
+    // Subtle engraved model text above bezel
+    ctx.fillStyle = 'rgba(232,238,234,0.45)';
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(preset.id === 'lcd' ? 'LCD · PWM SIMULATOR' : 'LED · PWM SIMULATOR', w / 2, py - 28);
+  }
+
+  function ledStateAt(ledId, tMs) {
+    if (ledId === 'ch1') {
+      // ALM: 3-flash fault burst repeating every 1920ms (ON 160ms, OFF 160ms x3 + 960ms pause)
+      const p = tMs % 1920;
+      return (p >= 0 && p < 160) || (p >= 320 && p < 480) || (p >= 640 && p < 800);
+    }
+    if (ledId === 'ch2') {
+      // COM: regular 2.5 Hz pulse (period 400ms, ON 180ms)
+      return (tMs % 400) < 180;
+    }
+    // PWR: constant ON
+    return true;
+  }
+
+  function renderPulseFrame(ctx, w, h, tMs) {
+    // Realistic overhead fluorescent / 60Hz-beat ambient flicker affecting entire bezel
+    const ambientWave = Math.sin(tMs * 0.0155) * 18 + Math.cos(tMs * 0.043) * 8;
+    const base = Math.round(38 + ambientWave);
+    const panelHex = `rgb(${base},${base + 6},${base + 4})`;
+
+    ctx.fillStyle = `rgb(${Math.max(12, base - 10)},${Math.max(16, base - 6)},${Math.max(14, base - 8)})`;
+    ctx.fillRect(0, 0, w, h);
+
+    // Control module faceplate
+    const fx = w * 0.14;
+    const fy = h * 0.24;
+    const fw = w * 0.72;
+    const fh = h * 0.52;
+    ctx.fillStyle = panelHex;
+    ctx.beginPath();
+    ctx.roundRect(fx, fy, fw, fh, 16);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Subtle panel divider line
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(fx + 22, fy + fh * 0.26, fw - 44, 1);
+
+    // Header silkscreen
+    ctx.fillStyle = 'rgba(235,242,238,0.68)';
+    ctx.font = '600 13px system-ui, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('CTRL-UNIT B2 · FAULT PANEL', fx + 24, fy + 30);
+
+    // Ambient flicker indicator dot (visual cue that background is oscillating)
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(235,242,238,0.45)';
+    ctx.font = '500 11px system-ui, monospace';
+    ctx.fillText('AMBIENT FLICKER ON', fx + fw - 24, fy + 30);
+
+    // Draw the 3 fault LEDs
+    for (const led of PULSE_LEDS) {
+      const cx = w * led.nx;
+      const cy = h * led.ny;
+      const on = ledStateAt(led.id, tMs);
+
+      // LED chrome housing ring
+      ctx.fillStyle = `rgb(${base + 22},${base + 26},${base + 24})`;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#131917';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (on) {
+        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 34);
+        grad.addColorStop(0, led.glow + '0.95)');
+        grad.addColorStop(0.36, led.glow + '0.45)');
+        grad.addColorStop(1, led.glow + '0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = led.color;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Bright center specular
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.arc(cx - 2.5, cy - 2.5, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = '#252d2a';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Silkscreen label below each LED
+      ctx.fillStyle = 'rgba(235,242,238,0.82)';
+      ctx.font = '700 13px system-ui, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(led.name, cx, cy + 42);
+    }
+
+    // Footer silkscreen
+    ctx.fillStyle = 'rgba(235,242,238,0.40)';
+    ctx.font = '500 11px system-ui, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('TAP ANY LED TO PLACE PROBE (MAX 3)', w / 2, fy + fh - 18);
+  }
+
+  return {
+    PANEL,
+    REPAIR_PRESETS,
+    PULSE_LEDS,
+    renderRepairFrame,
+    renderPulseFrame
+  };
+})();
+
+if (typeof module !== 'undefined') module.exports = PulseSim;
+</script>
+<script>
+'use strict';
+
+(() => {
+  const el = id => document.getElementById(id);
+  const LANG_KEY = 'pulse-read.language';
+  const PREFS_KEY = 'pulse-read.prefs';
+  const CH_COLORS = ['#e05a47', '#d98f16', '#1e9c78'];
+  const CH_LABELS = ['CH1', 'CH2', 'CH3'];
+  const ZOOM_LEVELS = [1, 1.5, 2];
+  const REPAIR_ROI_W = 120;
+  const REPAIR_ROI_H = 60;
+  const REPAIR_FRAMES = 10;
+  const PULSE_ROI = 32;
+  const PULSE_DURATION_MS = 4000;
+
+  // Global error escape hatch (never leave users staring at a broken screen)
+  function showErrorBanner() {
+    const banner = el('errorBanner');
+    if (banner) banner.hidden = false;
+  }
+  window.addEventListener('error', showErrorBanner);
+  window.addEventListener('unhandledrejection', showErrorBanner);
+  el('errorReload').onclick = () => {
+    try { localStorage.removeItem(PREFS_KEY); } catch {}
+    stopCamera();
+    state.capturing = false;
+    state.source = 'demo';
+    state.mode = 'repair';
+    state.polarity = 'bright';
+    state.preset = 'freezer';
+    state.zoomIdx = 0;
+    state.lastResult = null;
+    state.liveWaveData = [];
+    el('cardEmpty').hidden = false;
+    el('cardReady').hidden = true;
+    el('errorBanner').hidden = true;
+    syncUI();
+  };
+
+  // Safe localStorage wrapper with schemaVersion
+  function loadPrefs() {
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      if (!raw) return { schemaVersion: 1, mode: 'repair', polarity: 'bright', preset: 'freezer', zoomIdx: 0 };
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || parsed.schemaVersion !== 1) {
+        return { schemaVersion: 1, mode: 'repair', polarity: 'bright', preset: 'freezer', zoomIdx: 0 };
+      }
+      return {
+        schemaVersion: 1,
+        mode: parsed.mode === 'pulse' ? 'pulse' : 'repair',
+        polarity: parsed.polarity === 'dark' ? 'dark' : 'bright',
+        preset: ['freezer', 'errcode', 'lcd'].includes(parsed.preset) ? parsed.preset : 'freezer',
+        zoomIdx: Number.isInteger(parsed.zoomIdx) && parsed.zoomIdx >= 0 && parsed.zoomIdx < ZOOM_LEVELS.length ? parsed.zoomIdx : 0
+      };
+    } catch {
+      return { schemaVersion: 1, mode: 'repair', polarity: 'bright', preset: 'freezer', zoomIdx: 0 };
+    }
+  }
+  function savePrefs() {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({
+        schemaVersion: 1,
+        mode: state.mode,
+        polarity: state.polarity,
+        preset: state.preset,
+        zoomIdx: state.zoomIdx
+      }));
+    } catch {}
+  }
+
+  const saved = loadPrefs();
+  const state = {
+    mode: saved.mode,
+    source: 'demo', // 'demo' | 'live'
+    stream: null,
+    polarity: saved.polarity,
+    preset: saved.preset,
+    zoomIdx: saved.zoomIdx,
+    reticle: { nx: 0.5, ny: 0.5 },
+    draggingReticle: false,
+    probes: [
+      { nx: 0.28, ny: 0.48 },
+      { nx: 0.50, ny: 0.48 }
+    ],
+    capturing: false,
+    lastResult: null, // { type: 'repair'|'pulse', data, cardBlob, cardUrl, summary, timestamp, source }
+    simStart: performance.now(),
+    simRepairFrame: 0,
+    liveWaveData: [],
+    toastTimer: null
+  };
+
+  window.isBusy = () => state.capturing || Boolean(state.lastResult);
+
+  // Offscreen clean frame buffer (never polluted by HUD rings/crosshairs!)
+  const sourceCanvas = document.createElement('canvas');
+  sourceCanvas.width = 640;
+  sourceCanvas.height = 400;
+  const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+
+  const roiCanvas = document.createElement('canvas');
+  roiCanvas.width = REPAIR_ROI_W;
+  roiCanvas.height = REPAIR_ROI_H;
+  const roiCtx = roiCanvas.getContext('2d', { willReadFrequently: true });
+
+  const probeCanvas = document.createElement('canvas');
+  probeCanvas.width = PULSE_ROI;
+  probeCanvas.height = PULSE_ROI;
+  const probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+
+  const scopeCanvas = el('scopeCanvas');
+  const scopeCtx = scopeCanvas.getContext('2d');
+  const waveCanvas = el('liveWaveCanvas');
+  const waveCtx = waveCanvas.getContext('2d');
+  const video = el('cameraVideo');
+
+  // Language setup
+  const language = el('language');
+  const dialog = document.querySelector('dialog');
+  let choice = matchLanguage(new URLSearchParams(location.search).get('lang'));
+  try { choice ||= matchLanguage(localStorage.getItem(LANG_KEY)); } catch {}
+  el('version').textContent = RELEASE + ' · Beta';
+  const activeVer = el('activeVersion');
+  if (activeVer) activeVer.textContent = RELEASE + ' · Beta';
+
+  language.add(new Option('', 'auto'));
+  for (const [code, text] of Object.entries(messages)) language.add(new Option(text.name, code));
+
+  function t(key) {
+    const lang = document.documentElement.lang || 'en';
+    return (messages[lang] && messages[lang][key]) || messages.en[key] || key;
+  }
+
+  function renderRichParagraph(node, text) {
+    node.replaceChildren();
+    const parts = String(text).split(/\*\*([^*]+)\*\*/g);
+    for (let i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      if (i % 2 === 1) {
+        const b = document.createElement('strong');
+        b.textContent = parts[i];
+        node.append(b);
+      } else {
+        node.append(document.createTextNode(parts[i]));
+      }
+    }
+  }
+
+  function translate() {
+    const code = choice || detectLanguage(navigator.languages, navigator.language);
+    const dict = messages[code] || messages.en;
+    document.documentElement.lang = code;
+    document.documentElement.dir = code === 'ar' ? 'rtl' : 'ltr';
+    document.title = dict.appTitle || 'PulseRead';
+    language.options[0].textContent = dict.auto;
+    language.value = choice || 'auto';
+    for (const id of ['language', 'help', 'close']) el(id).setAttribute('aria-label', dict[id]);
+    el('noteInput').placeholder = dict.notePlaceholder;
+    el('demoPreset').setAttribute('aria-label', dict.presetLabel);
+    for (const node of document.querySelectorAll('[data-text]')) {
+      const k = node.dataset.text;
+      if (k.endsWith('Body') && k.startsWith('help')) renderRichParagraph(node, dict[k] || '');
+      else node.textContent = dict[k] || messages.en[k] || '';
+    }
+    const more = el('moreApps');
+    if (more) more.setAttribute('aria-label', dict.moreApps + ' (opens new tab)');
+    syncUI();
+    if (state.lastResult) rebuildDiagnosticCard();
+  }
+
+  language.onchange = () => {
+    choice = matchLanguage(language.value);
+    try {
+      if (choice) localStorage.setItem(LANG_KEY, choice);
+      else localStorage.removeItem(LANG_KEY);
+    } catch {}
+    if (location.protocol !== 'file:') {
+      const url = new URL(location.href);
+      url.searchParams.delete('lang');
+      history.replaceState(null, '', url);
+    }
+    translate();
+  };
+  window.addEventListener('languagechange', () => { if (!choice) translate(); });
+  el('help').onclick = () => dialog.showModal();
+  document.addEventListener('keydown', e => {
+    if (e.key === '?' && !dialog.open && document.activeElement?.tagName !== 'INPUT') {
+      e.preventDefault();
+      dialog.showModal();
+    }
+  });
+
+  function showToast(msg, ms = 2200) {
+    const node = el('toast');
+    node.textContent = msg;
+    node.hidden = false;
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => { node.hidden = true; }, ms);
+  }
+
+  // Camera lifecycle
+  function stopCamera() {
+    if (state.stream) {
+      for (const track of state.stream.getTracks()) track.stop();
+      state.stream = null;
+    }
+    video.srcObject = null;
+    video.hidden = true;
+  }
+
+  async function startCamera() {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      showToast(t('cameraDeniedToast'), 2800);
+      return false;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 60, min: 24 }
+        },
+        audio: false
+      });
+      stopCamera();
+      state.stream = stream;
+      video.srcObject = stream;
+      await video.play();
+      state.source = 'live';
+      syncUI();
+      return true;
+    } catch {
+      state.source = 'demo';
+      syncUI();
+      showToast(t('cameraFailToast'), 2800);
+      return false;
+    }
+  }
+
+  el('sourceToggle').onclick = () => {
+    if (state.capturing) return;
+    if (state.source === 'demo') {
+      startCamera();
+    } else {
+      stopCamera();
+      state.source = 'demo';
+      // Ensure demo probes align cleanly on simulator LEDs when returning
+      if (state.probes.length === 0) {
+        state.probes = [{ nx: 0.28, ny: 0.48 }, { nx: 0.50, ny: 0.48 }];
+      }
+      syncUI();
+    }
+  };
+
+  window.addEventListener('pagehide', stopCamera);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state.source === 'live' && !state.capturing) {
+      stopCamera();
+      state.source = 'demo';
+      syncUI();
+    }
+  });
+
+  // UI sync
+  function syncUI() {
+    const isRepair = state.mode === 'repair';
+    el('modeRepair').classList.toggle('active', isRepair);
+    el('modeRepair').setAttribute('aria-selected', String(isRepair));
+    el('modePulse').classList.toggle('active', !isRepair);
+    el('modePulse').setAttribute('aria-selected', String(!isRepair));
+
+    el('repairControls').hidden = !isRepair;
+    el('pulseControls').hidden = isRepair;
+    el('demoPreset').hidden = state.source !== 'demo';
+    el('demoPreset').value = state.preset;
+
+    el('polarityToggle').textContent = state.polarity === 'dark' ? t('polarityDark') : t('polarityBright');
+    el('zoomToggle').textContent = `ROI ${ZOOM_LEVELS[state.zoomIdx]}×`;
+
+    const badge = el('sourceBadge');
+    badge.className = 'badge ' + (state.source === 'live' ? 'live' : 'demo');
+    badge.textContent = state.source === 'live' ? t('liveBadge') : t('demoBadge');
+    el('sourceToggle').textContent = state.source === 'live' ? t('switchToDemo') : t('switchToCamera');
+
+    el('stageHint').textContent = isRepair ? t('repairHint') : t('probeHint');
+
+    const btn = el('captureBtn');
+    btn.disabled = state.capturing;
+    if (state.capturing) {
+      btn.textContent = isRepair ? t('capturingRepair') : t('capturingPulse');
+    } else {
+      btn.textContent = isRepair ? t('captureRepair') : t('capturePulse');
+    }
+
+    el('liveWaveWrap').hidden = isRepair || (!state.capturing && state.liveWaveData.length === 0);
+    renderProbeChips();
+  }
+
+  function renderProbeChips() {
+    const wrap = el('probeChips');
+    wrap.replaceChildren();
+    state.probes.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `probe-pill ch${idx + 1}`;
+      btn.textContent = `${CH_LABELS[idx]} ×`;
+      btn.setAttribute('aria-label', `Remove ${CH_LABELS[idx]}`);
+      btn.onclick = () => {
+        if (state.capturing) return;
+        state.probes.splice(idx, 1);
+        renderProbeChips();
+      };
+      wrap.append(btn);
+    });
+  }
+
+  // Mode switches
+  el('modeRepair').onclick = () => {
+    if (state.capturing) return;
+    state.mode = 'repair';
+    savePrefs();
+    syncUI();
+  };
+  el('modePulse').onclick = () => {
+    if (state.capturing) return;
+    state.mode = 'pulse';
+    if (state.source === 'demo' && state.probes.length === 0) {
+      state.probes = [{ nx: 0.28, ny: 0.48 }, { nx: 0.50, ny: 0.48 }];
+    }
+    savePrefs();
+    syncUI();
+  };
+
+  el('polarityToggle').onclick = () => {
+    state.polarity = state.polarity === 'bright' ? 'dark' : 'bright';
+    savePrefs();
+    syncUI();
+  };
+  el('zoomToggle').onclick = () => {
+    state.zoomIdx = (state.zoomIdx + 1) % ZOOM_LEVELS.length;
+    savePrefs();
+    syncUI();
+  };
+  el('demoPreset').onchange = () => {
+    const p = el('demoPreset').value;
+    state.preset = p;
+    state.polarity = p === 'lcd' ? 'dark' : 'bright';
+    savePrefs();
+    syncUI();
+  };
+  el('clearProbes').onclick = () => {
+    if (state.capturing) return;
+    state.probes = [];
+    state.liveWaveData = [];
+    syncUI();
+  };
+
+  // Reticle geometry inside 640x400 logical canvas
+  function getRepairRect() {
+    const zoom = ZOOM_LEVELS[state.zoomIdx];
+    const rw = Math.round(420 / zoom);
+    const rh = Math.round(rw * (REPAIR_ROI_H / REPAIR_ROI_W));
+    const cx = PulseDSP.clamp(state.reticle.nx * 640, rw / 2 + 8, 640 - rw / 2 - 8);
+    const cy = PulseDSP.clamp(state.reticle.ny * 400, rh / 2 + 8, 400 - rh / 2 - 8);
+    return { x: Math.round(cx - rw / 2), y: Math.round(cy - rh / 2), w: rw, h: rh, cx, cy };
+  }
+
+  function pointerToNorm(evt) {
+    const rect = scopeCanvas.getBoundingClientRect();
+    const nx = PulseDSP.clamp((evt.clientX - rect.left) / rect.width, 0.04, 0.96);
+    const ny = PulseDSP.clamp((evt.clientY - rect.top) / rect.height, 0.06, 0.94);
+    return { nx, ny };
+  }
+
+  scopeCanvas.addEventListener('pointerdown', evt => {
+    if (state.capturing) return;
+    const { nx, ny } = pointerToNorm(evt);
+    if (state.mode === 'repair') {
+      state.draggingReticle = true;
+      state.reticle = { nx, ny };
+      scopeCanvas.setPointerCapture?.(evt.pointerId);
+    } else {
+      // Tap near existing probe to remove it; otherwise add up to 3 probes
+      const hitIdx = state.probes.findIndex(p => Math.hypot((p.nx - nx) * 640, (p.ny - ny) * 400) < 34);
+      if (hitIdx >= 0) {
+        state.probes.splice(hitIdx, 1);
+      } else if (state.probes.length < 3) {
+        state.probes.push({ nx, ny });
+      } else {
+        showToast(t('probeLimitToast'), 2400);
+      }
+      renderProbeChips();
+    }
+  });
+  scopeCanvas.addEventListener('pointermove', evt => {
+    if (!state.draggingReticle || state.mode !== 'repair') return;
+    state.reticle = pointerToNorm(evt);
+  });
+  const endDrag = () => { state.draggingReticle = false; };
+  scopeCanvas.addEventListener('pointerup', endDrag);
+  scopeCanvas.addEventListener('pointercancel', endDrag);
+
+  // Render clean source frame (no HUD overlays)
+  function drawCleanSource(tMs, frameIdx = 0) {
+    if (state.source === 'live' && video.readyState >= 2) {
+      const vw = video.videoWidth || 640;
+      const vh = video.videoHeight || 400;
+      const targetRatio = 640 / 400;
+      const srcRatio = vw / vh;
+      let sx = 0, sy = 0, sw = vw, sh = vh;
+      if (srcRatio > targetRatio) {
+        sw = Math.round(vh * targetRatio);
+        sx = Math.round((vw - sw) / 2);
+      } else {
+        sh = Math.round(vw / targetRatio);
+        sy = Math.round((vh - sh) / 2);
+      }
+      sourceCtx.drawImage(video, sx, sy, sw, sh, 0, 0, 640, 400);
+      return;
+    }
+    if (state.mode === 'repair') {
+      PulseSim.renderRepairFrame(sourceCtx, 640, 400, tMs, state.preset, frameIdx);
+    } else {
+      PulseSim.renderPulseFrame(sourceCtx, 640, 400, tMs);
+    }
+  }
+
+  function drawOverlay() {
+    scopeCtx.drawImage(sourceCanvas, 0, 0);
+    if (state.mode === 'repair') {
+      const r = getRepairRect();
+      // Subtle dim mask outside ROI
+      scopeCtx.save();
+      scopeCtx.fillStyle = 'rgba(0,0,0,0.28)';
+      scopeCtx.beginPath();
+      scopeCtx.rect(0, 0, 640, 400);
+      scopeCtx.rect(r.x, r.y, r.w, r.h);
+      scopeCtx.fill('evenodd');
+
+      scopeCtx.strokeStyle = '#47f0a6';
+      scopeCtx.lineWidth = 2;
+      scopeCtx.setLineDash([8, 6]);
+      scopeCtx.strokeRect(r.x, r.y, r.w, r.h);
+      scopeCtx.setLineDash([]);
+
+      // Solid corner brackets
+      const arm = 16;
+      scopeCtx.strokeStyle = '#ffffff';
+      scopeCtx.lineWidth = 3;
+      const corners = [
+        [r.x, r.y, 1, 1],
+        [r.x + r.w, r.y, -1, 1],
+        [r.x, r.y + r.h, 1, -1],
+        [r.x + r.w, r.y + r.h, -1, -1]
+      ];
+      for (const [cx, cy, dx, dy] of corners) {
+        scopeCtx.beginPath();
+        scopeCtx.moveTo(cx + dx * arm, cy);
+        scopeCtx.lineTo(cx, cy);
+        scopeCtx.lineTo(cx, cy + dy * arm);
+        scopeCtx.stroke();
+      }
+      scopeCtx.fillStyle = 'rgba(16,24,21,0.82)';
+      scopeCtx.fillRect(r.x, Math.max(4, r.y - 22), 110, 18);
+      scopeCtx.fillStyle = '#47f0a6';
+      scopeCtx.font = '700 11px ui-monospace, monospace';
+      scopeCtx.textAlign = 'left';
+      scopeCtx.fillText(`ROI ${REPAIR_ROI_W}×${REPAIR_ROI_H}`, r.x + 6, Math.max(17, r.y - 9));
+      scopeCtx.restore();
+    } else {
+      // Draw CH1-CH3 dual-ring optical probes
+      state.probes.forEach((p, idx) => {
+        const px = p.nx * 640;
+        const py = p.ny * 400;
+        const col = CH_COLORS[idx];
+        scopeCtx.save();
+        // Outer ambient reference ring (r=16..24px visual representing 32x32 sampling ring)
+        scopeCtx.strokeStyle = 'rgba(255,255,255,0.65)';
+        scopeCtx.lineWidth = 1.5;
+        scopeCtx.setLineDash([4, 3]);
+        scopeCtx.beginPath();
+        scopeCtx.arc(px, py, 21, 0, Math.PI * 2);
+        scopeCtx.stroke();
+        scopeCtx.setLineDash([]);
+
+        // Inner core LED target ring
+        scopeCtx.strokeStyle = col;
+        scopeCtx.lineWidth = 2.6;
+        scopeCtx.beginPath();
+        scopeCtx.arc(px, py, 11, 0, Math.PI * 2);
+        scopeCtx.stroke();
+
+        // Center tag
+        scopeCtx.fillStyle = col;
+        scopeCtx.beginPath();
+        scopeCtx.roundRect(px - 18, py - 42, 36, 17, 5);
+        scopeCtx.fill();
+        scopeCtx.fillStyle = '#ffffff';
+        scopeCtx.font = '700 10px ui-monospace, monospace';
+        scopeCtx.textAlign = 'center';
+        scopeCtx.fillText(CH_LABELS[idx], px, py - 30);
+        scopeCtx.restore();
+      });
+    }
+  }
+
+  // Live animation loop
+  let rafId = 0;
+  function tick(now) {
+    if (!state.capturing) {
+      drawCleanSource(now - state.simStart, Math.floor((now - state.simStart) / 90));
+      drawOverlay();
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+  rafId = requestAnimationFrame(tick);
+
+  // Utility: wait for next real camera frame (rVFC) or animation frame
+  function nextOpticalFrame() {
+    if (state.source === 'live' && typeof video.requestVideoFrameCallback === 'function') {
+      return new Promise(resolve => video.requestVideoFrameCallback(now => resolve(now)));
+    }
+    return new Promise(resolve => requestAnimationFrame(resolve));
+  }
+
+  function extractRepairROI() {
+    const r = getRepairRect();
+    roiCtx.imageSmoothingEnabled = true;
+    roiCtx.drawImage(sourceCanvas, r.x, r.y, r.w, r.h, 0, 0, REPAIR_ROI_W, REPAIR_ROI_H);
+    const img = roiCtx.getImageData(0, 0, REPAIR_ROI_W, REPAIR_ROI_H);
+    return new Uint8ClampedArray(img.data);
+  }
+
+  function extractProbePatch(probe) {
+    const px = Math.round(probe.nx * 640);
+    const py = Math.round(probe.ny * 400);
+    const sx = PulseDSP.clamp(px - PULSE_ROI / 2, 0, 640 - PULSE_ROI);
+    const sy = PulseDSP.clamp(py - PULSE_ROI / 2, 0, 400 - PULSE_ROI);
+    probeCtx.drawImage(sourceCanvas, sx, sy, PULSE_ROI, PULSE_ROI, 0, 0, PULSE_ROI, PULSE_ROI);
+    return probeCtx.getImageData(0, 0, PULSE_ROI, PULSE_ROI).data;
+  }
+
+  // Capture Mode A: 0.2s Multi-Frame PWM Repair
+  async function runRepairCapture() {
+    state.capturing = true;
+    syncUI();
+    const prog = el('progressBar');
+    const fill = el('progressFill');
+    prog.hidden = false;
+    fill.style.width = '0%';
+
+    try {
+      const frames = [];
+      const t0 = performance.now();
+      for (let i = 0; i < REPAIR_FRAMES; i++) {
+        const now = await nextOpticalFrame();
+        const elapsed = now - state.simStart;
+        state.simRepairFrame = i;
+        drawCleanSource(elapsed, i);
+        drawOverlay();
+        frames.push({
+          data: extractRepairROI(),
+          width: REPAIR_ROI_W,
+          height: REPAIR_ROI_H,
+          t: performance.now() - t0
+        });
+        fill.style.width = `${Math.round(((i + 1) / REPAIR_FRAMES) * 100)}%`;
+        // Ensure ~22ms spread between frames (~220ms total capture) so PWM scan sweeps completely
+        if (state.source === 'demo') {
+          await new Promise(r => setTimeout(r, 20));
+        }
+      }
+
+      const fused = PulseDSP.fuseRepairFrames(frames, state.polarity, 6);
+      state.lastResult = {
+        type: 'repair',
+        data: fused,
+        source: state.source,
+        preset: state.preset,
+        timestamp: new Date()
+      };
+      await rebuildDiagnosticCard();
+    } finally {
+      state.capturing = false;
+      prog.hidden = true;
+      syncUI();
+    }
+  }
+
+  function drawLiveWave(channels, elapsedMs) {
+    const w = waveCanvas.width;
+    const h = waveCanvas.height;
+    waveCtx.fillStyle = '#101815';
+    waveCtx.fillRect(0, 0, w, h);
+
+    // Subtle grid
+    waveCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+    waveCtx.lineWidth = 1;
+    for (let x = 0; x <= w; x += w / 4) {
+      waveCtx.beginPath(); waveCtx.moveTo(x, 0); waveCtx.lineTo(x, h); waveCtx.stroke();
+    }
+    const bandH = h / Math.max(1, channels.length);
+    channels.forEach((ch, idx) => {
+      const vals = ch.diff;
+      if (vals.length < 2) return;
+      let lo = Infinity, hi = -Infinity;
+      for (const v of vals) { if (v < lo) lo = v; if (v > hi) hi = v; }
+      const span = Math.max(25, hi - lo);
+      const yTop = idx * bandH + 6;
+      const plotH = bandH - 12;
+      waveCtx.strokeStyle = CH_COLORS[idx];
+      waveCtx.lineWidth = 2;
+      waveCtx.beginPath();
+      for (let i = 0; i < vals.length; i++) {
+        const tx = PulseDSP.clamp((ch.t[i] / PULSE_DURATION_MS) * w, 0, w);
+        const ny = (vals[i] - lo) / span;
+        const ty = yTop + plotH * (1 - ny);
+        if (i === 0) waveCtx.moveTo(tx, ty);
+        else waveCtx.lineTo(tx, ty);
+      }
+      waveCtx.stroke();
+    });
+    const cursorX = PulseDSP.clamp((elapsedMs / PULSE_DURATION_MS) * w, 0, w);
+    waveCtx.strokeStyle = 'rgba(255,255,255,0.45)';
+    waveCtx.beginPath(); waveCtx.moveTo(cursorX, 0); waveCtx.lineTo(cursorX, h); waveCtx.stroke();
+  }
+
+  // Capture Mode B: 4s Dual-Ring LED Pulse Scope
+  async function runPulseCapture() {
+    if (state.probes.length === 0) {
+      showToast(t('needProbeToast'), 2400);
+      return;
+    }
+    state.capturing = true;
+    const channels = state.probes.map((p, idx) => ({
+      label: CH_LABELS[idx],
+      color: CH_COLORS[idx],
+      probe: { ...p },
+      t: [],
+      diff: [],
+      ambient: [],
+      core: []
+    }));
+    state.liveWaveData = channels;
+    syncUI();
+
+    const prog = el('progressBar');
+    const fill = el('progressFill');
+    const cd = el('countdownChip');
+    prog.hidden = false;
+    cd.hidden = false;
+    fill.style.width = '0%';
+
+    try {
+      const t0 = performance.now();
+      while (true) {
+        await nextOpticalFrame();
+        const now = performance.now();
+        const elapsed = now - t0;
+        drawCleanSource(now - state.simStart, 0);
+        drawOverlay();
+
+        for (const ch of channels) {
+          const patch = extractProbePatch(ch.probe);
+          const m = PulseDSP.measureDualRingFromPatch(patch, PULSE_ROI);
+          ch.t.push(elapsed);
+          ch.diff.push(m.diff);
+          ch.ambient.push(m.ambient);
+          ch.core.push(m.core);
+        }
+
+        const pct = PulseDSP.clamp(elapsed / PULSE_DURATION_MS, 0, 1);
+        fill.style.width = `${Math.round(pct * 100)}%`;
+        cd.textContent = `${Math.max(0, (PULSE_DURATION_MS - elapsed) / 1000).toFixed(1)}s`;
+        drawLiveWave(channels, elapsed);
+
+        if (elapsed >= PULSE_DURATION_MS) break;
+      }
+
+      const analyzed = channels.map(ch => ({
+        label: ch.label,
+        color: ch.color,
+        t: ch.t,
+        diff: ch.diff,
+        ambient: ch.ambient,
+        core: ch.core,
+        metrics: PulseDSP.analyzePulseChannel(ch.diff, ch.t, ch.ambient, ch.core)
+      }));
+
+      state.lastResult = {
+        type: 'pulse',
+        data: analyzed,
+        source: state.source,
+        timestamp: new Date()
+      };
+      await rebuildDiagnosticCard();
+    } finally {
+      state.capturing = false;
+      prog.hidden = true;
+      cd.hidden = true;
+      syncUI();
+    }
+  }
+
+  el('captureBtn').onclick = () => {
+    if (state.capturing) return;
+    if (state.mode === 'repair') runRepairCapture();
+    else runPulseCapture();
+  };
+
+  function formatTimestamp(d) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function formatPattern(m) {
+    if (m.patternKey === 'steadyOn') return t('patternSteadyOn');
+    if (m.patternKey === 'steadyOff') return t('patternSteadyOff');
+    if (m.patternKey === 'burst') {
+      return t('patternBurst').replace('{n}', String(m.burstSize)).replace('{gap}', String(m.burstGapMs));
+    }
+    if (m.patternKey === 'regular') return t('patternRegular');
+    return t('patternInsufficient');
+  }
+
+  function buildSummary(res, note) {
+    const tag = res.source === 'live' ? 'LIVE' : 'DEMO';
+    const header = `[PulseRead · ${tag}] ${formatTimestamp(res.timestamp)}${note ? ' | ' + note : ''}`;
+    if (res.type === 'repair') {
+      const r = res.data;
+      const pol = r.polarity === 'dark' ? 'LCD Min' : 'LED Max';
+      return `${header}\n${t('cardTitleRepair')}: ${r.frameCount}f / ${r.durationMs}ms · ${pol} · ±${r.maxAbsShift}px · +${r.coverageGainPct}%`;
+    }
+    const lines = res.data.map(ch => {
+      const m = ch.metrics;
+      if (m.state !== 'BLINKING') {
+        const st = m.state === 'ON' ? t('stateOn') : t('stateOff');
+        return `${ch.label}: ${st} (Duty ${m.dutyPct}%)`;
+      }
+      return `${ch.label}: ${formatPattern(m)} | ${m.pulseCount} ${t('flashesUnit')} | ${m.freqHz.toFixed(2)} Hz (${m.periodMs}ms) | Duty ${m.dutyPct}%`;
+    });
+    return `${header}\n${lines.join('\n')}`;
+  }
+
+  function putImageScaled(ctx, rawRGBA, rw, rh, dx, dy, dw, dh) {
+    const tmp = document.createElement('canvas');
+    tmp.width = rw;
+    tmp.height = rh;
+    const tctx = tmp.getContext('2d');
+    const img = new ImageData(new Uint8ClampedArray(rawRGBA), rw, rh);
+    tctx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(tmp, dx, dy, dw, dh);
+    ctx.imageSmoothingEnabled = true;
+  }
+
+  function renderRepairCardCanvas(res, note) {
+    const W = 840;
+    const H = 480;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    const r = res.data;
+
+    // Clean warm-light diagnostic report sheet
+    ctx.fillStyle = '#f8f7f2';
+    ctx.fillRect(0, 0, W, H);
+
+    // Header band
+    ctx.fillStyle = '#182b24';
+    ctx.fillRect(0, 0, W, 74);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 22px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`PulseRead · ${t('cardTitleRepair')}`, 28, 34);
+    ctx.fillStyle = '#b4d6c7';
+    ctx.font = '500 13px ui-monospace, monospace';
+    ctx.fillText(`${formatTimestamp(res.timestamp)}${note ? '  |  ' + note : ''}`, 28, 56);
+
+    // Source badge
+    const srcText = res.source === 'live' ? 'LIVE' : 'DEMO';
+    ctx.fillStyle = res.source === 'live' ? '#246e52' : '#9c6e18';
+    ctx.beginPath();
+    ctx.roundRect(W - 102, 22, 74, 30, 15);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 13px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(srcText, W - 65, 42);
+
+    // Before / After side-by-side panels
+    const panelW = 376;
+    const panelH = 184;
+    const leftX = 28;
+    const rightX = W - 28 - panelW;
+    const topY = 128;
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#5a665f';
+    ctx.font = '700 14px system-ui, sans-serif';
+    ctx.fillText(t('beforeLabel'), leftX, topY - 12);
+    ctx.fillStyle = '#1d5d46';
+    ctx.fillText(t('afterLabel'), rightX, topY - 12);
+
+    ctx.fillStyle = '#111916';
+    ctx.fillRect(leftX - 2, topY - 2, panelW + 4, panelH + 4);
+    ctx.fillStyle = '#25634d';
+    ctx.fillRect(rightX - 3, topY - 3, panelW + 6, panelH + 6);
+
+    putImageScaled(ctx, r.worstRaw, r.width, r.height, leftX, topY, panelW, panelH);
+    putImageScaled(ctx, r.fusedStretched, r.width, r.height, rightX, topY, panelW, panelH);
+
+    // Center arrow pill
+    ctx.fillStyle = '#25634d';
+    ctx.beginPath();
+    ctx.arc(W / 2, topY + panelH / 2, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 18px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('→', W / 2, topY + panelH / 2 + 6);
+
+    // Metrics strip
+    const metricsY = 338;
+    const metrics = [
+      [t('framesLabel'), `${r.frameCount}f / ${r.durationMs}ms`],
+      [t('jitterLabel'), `±${r.maxAbsShift} px`],
+      [t('gainLabel'), `+${r.coverageGainPct}%`],
+      ['Mode', r.polarity === 'dark' ? 'LCD Min' : 'LED Max']
+    ];
+    const boxW = (W - 56 - 30) / 4;
+    metrics.forEach(([label, val], i) => {
+      const bx = 28 + i * (boxW + 10);
+      ctx.fillStyle = '#eceae0';
+      ctx.beginPath();
+      ctx.roundRect(bx, metricsY, boxW, 74, 12);
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#5c6962';
+      ctx.font = '600 12px system-ui, sans-serif';
+      ctx.fillText(label, bx + 14, metricsY + 26);
+      ctx.fillStyle = '#19241e';
+      ctx.font = '700 20px ui-monospace, monospace';
+      ctx.fillText(val, bx + 14, metricsY + 56);
+    });
+
+    // Footer
+    ctx.fillStyle = '#dcdbd0';
+    ctx.fillRect(28, H - 46, W - 56, 1);
+    ctx.fillStyle = '#5c6962';
+    ctx.font = '500 12px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(t('localPrivacy'), 28, H - 20);
+    ctx.textAlign = 'right';
+    ctx.fillText(`PulseRead ${RELEASE} · Beta by TaiOne`, W - 28, H - 20);
+    return c;
+  }
+
+  function renderPulseCardCanvas(res, note) {
+    const channels = res.data;
+    const W = 840;
+    const rowH = 118;
+    const H = 148 + channels.length * rowH + 56;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#f8f7f2';
+    ctx.fillRect(0, 0, W, H);
+
+    // Header band
+    ctx.fillStyle = '#182b24';
+    ctx.fillRect(0, 0, W, 74);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 22px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`PulseRead · ${t('cardTitlePulse')}`, 28, 34);
+    ctx.fillStyle = '#b4d6c7';
+    ctx.font = '500 13px ui-monospace, monospace';
+    ctx.fillText(`${formatTimestamp(res.timestamp)}${note ? '  |  ' + note : ''}`, 28, 56);
+
+    const srcText = res.source === 'live' ? 'LIVE' : 'DEMO';
+    ctx.fillStyle = res.source === 'live' ? '#246e52' : '#9c6e18';
+    ctx.beginPath();
+    ctx.roundRect(W - 102, 22, 74, 30, 15);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 13px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(srcText, W - 65, 42);
+
+    // Time axis header
+    const plotX = 110;
+    const plotW = W - 138;
+    const maxDur = Math.max(PULSE_DURATION_MS, ...channels.map(ch => ch.metrics.durationMs || 4000));
+    ctx.fillStyle = '#5c6962';
+    ctx.font = '600 11px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    for (let s = 0; s <= 4; s++) {
+      const gx = plotX + (s / 4) * plotW;
+      ctx.fillText(`${((s / 4) * (maxDur / 1000)).toFixed(1)}s`, gx, 102);
+    }
+
+    channels.forEach((ch, idx) => {
+      const m = ch.metrics;
+      const ry = 114 + idx * rowH;
+
+      // Channel card background
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#dcdbd0';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(28, ry, W - 56, rowH - 12, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // Left channel badge
+      ctx.fillStyle = ch.color;
+      ctx.beginPath();
+      ctx.roundRect(40, ry + 14, 56, 26, 8);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 13px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(ch.label, 68, ry + 32);
+
+      const stateTxt = m.state === 'ON' ? t('stateOn') : m.state === 'OFF' ? t('stateOff') : `${m.freqHz.toFixed(2)} Hz`;
+      ctx.fillStyle = '#1f2a24';
+      ctx.font = '700 12px ui-monospace, monospace';
+      ctx.fillText(stateTxt, 68, ry + 62);
+      ctx.fillStyle = '#5c6962';
+      ctx.font = '500 11px ui-monospace, monospace';
+      ctx.fillText(`${m.dutyPct}%`, 68, ry + 80);
+
+      // Oscilloscope plot box
+      const py = ry + 12;
+      const ph = 54;
+      ctx.fillStyle = '#111916';
+      ctx.beginPath();
+      ctx.roundRect(plotX, py, plotW, ph, 8);
+      ctx.fill();
+
+      // Vertical time gridlines
+      ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+      for (let s = 1; s < 8; s++) {
+        const gx = plotX + (s / 8) * plotW;
+        ctx.beginPath(); ctx.moveTo(gx, py); ctx.lineTo(gx, py + ph); ctx.stroke();
+      }
+
+      // Square-wave shaded ON blocks + crisp step trace
+      const hiY = py + 11;
+      const loY = py + ph - 11;
+      if (m.binary.length >= 2) {
+        ctx.fillStyle = ch.color + '33';
+        for (let i = 0; i < m.binary.length - 1; i++) {
+          if (m.binary[i] === 1) {
+            const x0 = plotX + (ch.t[i] / maxDur) * plotW;
+            const x1 = plotX + (ch.t[i + 1] / maxDur) * plotW;
+            ctx.fillRect(x0, hiY, Math.max(1, x1 - x0), loY - hiY);
+          }
+        }
+        // Subtle raw differential analog line
+        const span = Math.max(20, m.maxVal - m.minVal);
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let i = 0; i < ch.diff.length; i++) {
+          const x = plotX + (ch.t[i] / maxDur) * plotW;
+          const ny = PulseDSP.clamp((ch.diff[i] - m.minVal) / span, 0, 1);
+          const y = loY - ny * (loY - hiY);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Crisp digital square wave
+        ctx.strokeStyle = ch.color;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let i = 0; i < m.binary.length; i++) {
+          const x = plotX + (ch.t[i] / maxDur) * plotW;
+          const y = m.binary[i] ? hiY : loY;
+          if (i === 0) ctx.moveTo(x, y);
+          else {
+            const prevY = m.binary[i - 1] ? hiY : loY;
+            if (prevY !== y) ctx.lineTo(x, prevY);
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      // Per-channel stats line below plot
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1f2a24';
+      ctx.font = '700 12px system-ui, sans-serif';
+      const detail = m.state === 'BLINKING'
+        ? `${formatPattern(m)}  ·  ${m.pulseCount} ${t('flashesUnit')}  ·  ON ${m.onMedianMs}ms / OFF ${m.offMedianMs}ms  ·  ${t('fpsLabel')} ${m.fps}`
+        : `${formatPattern(m)}  ·  Duty ${m.dutyPct}%  ·  ${t('ambientLabel')} ${m.ambientRms}  ·  ${t('fpsLabel')} ${m.fps}`;
+      ctx.fillText(detail, plotX, ry + 86);
+    });
+
+    // Bottom info strip
+    const footY = 114 + channels.length * rowH + 10;
+    const avgAmb = (channels.reduce((a, ch) => a + ch.metrics.ambientRms, 0) / Math.max(1, channels.length)).toFixed(1);
+    const hasNyquist = channels.some(ch => ch.metrics.nyquistWarn);
+    ctx.fillStyle = '#5c6962';
+    ctx.font = '500 12px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      hasNyquist ? `⚠ ${t('nyquistNote')}` : `${t('ambientLabel')}: ${avgAmb}  ·  ${t('localPrivacy')}`,
+      28, footY + 18
+    );
+    ctx.textAlign = 'right';
+    ctx.fillText(`PulseRead ${RELEASE} · Beta by TaiOne`, W - 28, footY + 18);
+    return c;
+  }
+
+  async function rebuildDiagnosticCard() {
+    const res = state.lastResult;
+    if (!res) {
+      el('cardEmpty').hidden = false;
+      el('cardReady').hidden = true;
+      return;
+    }
+    const note = el('noteInput').value.trim();
+    const cardCanvas = res.type === 'repair'
+      ? renderRepairCardCanvas(res, note)
+      : renderPulseCardCanvas(res, note);
+
+    const blob = await new Promise(resolve => cardCanvas.toBlob(resolve, 'image/png'));
+    if (!blob) return;
+    if (res.cardUrl) URL.revokeObjectURL(res.cardUrl);
+    res.cardBlob = blob;
+    res.cardUrl = URL.createObjectURL(blob);
+    res.summary = buildSummary(res, note);
+
+    el('cardImage').src = res.cardUrl;
+    el('cardSizeBadge').textContent = `${Math.max(1, Math.round(blob.size / 1024))} KB · PNG`;
+    el('summaryText').textContent = res.summary;
+    el('cardEmpty').hidden = true;
+    el('cardReady').hidden = false;
+  }
+
+  let noteTimer = 0;
+  el('noteInput').addEventListener('input', () => {
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { if (state.lastResult) rebuildDiagnosticCard(); }, 180);
+  });
+
+  function cardFileName(res) {
+    const d = res.timestamp;
+    const p = n => String(n).padStart(2, '0');
+    return `pulseread-${res.type}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
+  }
+
+  function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  el('downloadCardBtn').onclick = () => {
+    if (!state.lastResult?.cardBlob) return;
+    triggerDownload(state.lastResult.cardBlob, cardFileName(state.lastResult));
+    showToast(t('savedToast'));
+  };
+
+  el('shareCardBtn').onclick = async () => {
+    const res = state.lastResult;
+    if (!res?.cardBlob) return;
+    const filename = cardFileName(res);
+    const file = new File([res.cardBlob], filename, { type: 'image/png' });
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+      try {
+        await navigator.share({ files: [file], title: t('appTitle'), text: res.summary });
+        showToast(t('sharedToast'));
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    triggerDownload(res.cardBlob, filename);
+    showToast(t('savedToast'));
+  };
+
+  async function copyText(str) {
+    try {
+      await navigator.clipboard.writeText(str);
+      return true;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = str;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.append(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+  }
+
+  el('copySummaryBtn').onclick = async () => {
+    if (!state.lastResult?.summary) return;
+    const ok = await copyText(state.lastResult.summary);
+    showToast(ok ? t('copiedToast') : t('copyFailToast'));
+  };
+
+  el('shareAppBtn').onclick = async () => {
+    const url = location.protocol === 'file:' ? 'https://peterkuo.github.io/pulse-read/' : location.origin + location.pathname;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: t('appTitle'), text: t('appSubtitle'), url });
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    const ok = await copyText(url);
+    showToast(ok ? t('linkCopiedToast') : url);
+  };
+
+  el('retakeBtn').onclick = () => {
+    if (state.lastResult?.cardUrl) URL.revokeObjectURL(state.lastResult.cardUrl);
+    state.lastResult = null;
+    state.liveWaveData = [];
+    el('cardEmpty').hidden = false;
+    el('cardReady').hidden = true;
+    syncUI();
+  };
+
+  // Init
+  translate();
+  // Auto-open rear camera ONLY on real touch phones over HTTPS (never block desktop/headless smoke tests)
+  if (window.isSecureContext && navigator.mediaDevices?.getUserMedia &&
+      !navigator.webdriver && window.matchMedia?.('(pointer: coarse)').matches) {
+    startCamera();
+  }
+})();
+</script>
+</body>
+</html>

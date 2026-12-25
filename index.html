@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="PulseRead — 100% local optical PWM digit repair and machine fault LED pulse oscilloscope. Export ~50KB PNG diagnostic cards without recording video.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="PulseRead">
+  <meta property="og:description" content="Fix flickering 7-segment LED digits in 0.2s and turn blinking fault LEDs into square-wave diagnostic PNG cards. 100% offline, zero upload.">
+  <meta property="og:image" content="https://peterkuo.github.io/pulse-read/icons/app-512.png">
+  <title>PulseRead</title>
+  <!-- web:head -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/app-192.png">
+  <link rel="apple-touch-icon" href="./icons/app-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./version.js"></script>
+  <script defer src="./locales.js"></script>
+  <script defer src="./dsp.js"></script>
+  <script defer src="./simulator.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./site.js"></script>
+  <script defer src="./download.js"></script>
+  <script defer src="./versions.js"></script>
+  <!-- /web:head -->
+</head>
+<body>
+  <div id="errorBanner" class="error-banner" role="alert" hidden>
+    <span data-text="errorTitle">Something unexpected happened</span>
+    <button id="errorReload" type="button" data-text="errorReset">Reload app</button>
+  </div>
+
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <strong id="appTitle" data-text="appTitle">PulseRead</strong>
+        <span class="version-line" dir="ltr"><small id="version">v001 · Beta</small><span class="author-mark"> by TaiOne</span></span>
+      </div>
+      <div class="topbar-actions">
+        <select id="language" aria-label="Language"></select>
+        <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+
+    <div class="workbench">
+      <!-- Left / Top: Live Optical Instrument -->
+      <section class="instrument-col" aria-label="Optical instrument">
+        <div class="mode-bar" role="tablist">
+          <button id="modeRepair" type="button" role="tab" aria-selected="true" class="mode-btn active" data-text="modeRepair">Repair Digits</button>
+          <button id="modePulse" type="button" role="tab" aria-selected="false" class="mode-btn" data-text="modePulse">Pulse Scope</button>
+        </div>
+
+        <div class="viewport-wrap">
+          <video id="cameraVideo" playsinline muted autoplay hidden></video>
+          <canvas id="scopeCanvas" width="640" height="400" aria-label="Optical preview"></canvas>
+          <div class="hud-top">
+            <span id="sourceBadge" class="badge demo" data-text="demoBadge">DEMO SIGNAL</span>
+            <button id="sourceToggle" type="button" class="hud-btn" data-text="switchToCamera">Use Camera</button>
+          </div>
+          <div id="progressBar" class="progress-bar" hidden><span id="progressFill"></span></div>
+          <div id="countdownChip" class="countdown-chip" hidden>4.0s</div>
+        </div>
+
+        <!-- Secondary controls (80/20 minimal) -->
+        <div class="controls-row" id="repairControls">
+          <button id="polarityToggle" type="button" class="chip-btn" data-text="polarityBright">Bright on Dark (LED)</button>
+          <button id="zoomToggle" type="button" class="chip-btn">ROI 1×</button>
+          <select id="demoPreset" class="chip-select" aria-label="Demo Scene">
+            <option value="freezer" data-text="presetFreezer">Freezer -18.4</option>
+            <option value="errcode" data-text="presetErrcode">Fault E-04</option>
+            <option value="lcd" data-text="presetLcd">Dark LCD 10:42</option>
+          </select>
+        </div>
+
+        <div class="controls-row" id="pulseControls" hidden>
+          <span class="probe-chips" id="probeChips"></span>
+          <button id="clearProbes" type="button" class="chip-btn" data-text="clearProbes">Clear Probes</button>
+        </div>
+
+        <p id="stageHint" class="stage-hint" data-text="repairHint">Aim the reticle over flickering 7-segment digits, then tap capture.</p>
+
+        <div class="primary-action">
+          <button id="captureBtn" type="button" class="shutter-btn" data-text="captureRepair">Capture 0.2s (10 frames)</button>
+        </div>
+
+        <!-- Live mini waveform during 4s pulse capture -->
+        <div id="liveWaveWrap" class="live-wave-wrap" hidden>
+          <canvas id="liveWaveCanvas" width="600" height="100" aria-label="Live pulse waveform"></canvas>
+        </div>
+
+        <p class="privacy-note" data-text="localPrivacy">100% Local · Zero Upload · No Video Saved</p>
+      </section>
+
+      <!-- Right / Bottom: Instant Diagnostic PNG Card -->
+      <section class="result-col" id="resultCol" aria-label="Diagnostic card">
+        <div id="cardEmpty" class="card-empty">
+          <div class="empty-glyph" aria-hidden="true">◎</div>
+          <h2 data-text="cardEmptyTitle">Ready to diagnose</h2>
+          <p data-text="cardEmptyBody">Run a 0.2s multi-frame repair or 4s pulse scan to generate a compact ~50KB PNG card ready for LINE.</p>
+        </div>
+
+        <div id="cardReady" class="card-ready" hidden>
+          <div class="card-preview-box">
+            <img id="cardImage" alt="Diagnostic report card PNG">
+          </div>
+          <div class="card-meta">
+            <span id="cardSizeBadge" class="size-badge" dir="ltr">0 KB · PNG</span>
+            <input id="noteInput" type="text" maxlength="48" placeholder="Optional note (e.g. B1 Freezer / Alarm LED)" aria-label="Diagnostic note">
+          </div>
+          <pre id="summaryText" class="summary-text" dir="auto"></pre>
+          <div class="share-grid">
+            <button id="shareCardBtn" type="button" class="action-btn primary" data-text="shareCard">Share Card</button>
+            <button id="downloadCardBtn" type="button" class="action-btn" data-text="downloadPng">Save PNG</button>
+            <button id="copySummaryBtn" type="button" class="action-btn" data-text="copySummary">Copy Summary</button>
+            <button id="retakeBtn" type="button" class="action-btn" data-text="retake">Retake</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog aria-labelledby="guide">
+    <form method="dialog">
+      <h2 id="guide" data-text="help">Help</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+
+    <div class="help-share-row">
+      <button id="shareAppBtn" type="button" class="chip-btn" data-text="shareApp">Share this tool</button>
+    </div>
+
+    <div class="help-body">
+      <h3 data-text="helpRepairTitle">Repair Digits (0.2s)</h3>
+      <p data-text="helpRepairBody"></p>
+      <h3 data-text="helpPulseTitle">Pulse Scope (4s)</h3>
+      <p data-text="helpPulseBody"></p>
+      <h3 data-text="helpDemoTitle">Demo Simulator &amp; Privacy</h3>
+      <p data-text="helpDemoBody"></p>
+      <h3 data-text="helpShareTitle">Export to LINE (~50KB)</h3>
+      <p data-text="helpShareBody"></p>
+    </div>
+
+    <!-- web:install -->
+    <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
+    <p data-text="browserUpdates"></p>
+    <span id="updateStatus" role="status"></span>
+    <a id="offline" href="./offline.html" download="pulse-read.html">
+      <span data-text="download">Download offline HTML</span> <small dir="ltr">Ctrl+S · ⌘S</small>
+    </a>
+    <p data-text="downloadHelp"></p>
+    <details id="versions">
+      <summary data-text="pastTitle">Version history</summary>
+      <div class="current-version"><span data-text="pastCurrent">Current version</span> <bdi id="activeVersion" dir="ltr"></bdi></div>
+      <p data-text="pastHint"></p>
+      <p id="versionNotice" role="status" hidden></p>
+      <ul id="pastVersions"></ul>
+      <button id="allVersions" type="button" data-text="pastAll" hidden>Show all versions</button>
+    </details>
+    <h3>iPhone / iPad</h3>
+    <p data-text="installApple"></p>
+    <h3>Android</h3>
+    <p data-text="installAndroid"></p>
+    <!-- /web:install -->
+
+    <footer>
+      <p data-text="author"></p>
+      <p class="footer-links">
+        <a id="moreApps" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">Explore other apps by TaiOne ↗</a>
+      </p>
+      <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
+    </footer>
+  </dialog>
+</body>
+</html>
