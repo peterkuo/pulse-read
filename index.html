@@ -66,7 +66,7 @@
         <!-- Secondary controls (80/20 minimal) -->
         <div class="controls-row" id="repairControls">
           <button id="polarityToggle" type="button" class="chip-btn" data-text="polarityBright">Bright on Dark (LED)</button>
-          <button id="zoomToggle" type="button" class="chip-btn">ROI 1×</button>
+          <button id="zoomToggle" type="button" class="chip-btn">Box 1×</button>
           <select id="demoPreset" class="chip-select" aria-label="Demo Scene">
             <option value="freezer" data-text="presetFreezer">Freezer -18.4</option>
             <option value="errcode" data-text="presetErrcode">Fault E-04</option>
@@ -82,7 +82,7 @@
         <p id="stageHint" class="stage-hint" data-text="repairHint">Aim the reticle over flickering 7-segment digits, then tap capture.</p>
 
         <div class="primary-action">
-          <button id="captureBtn" type="button" class="shutter-btn" data-text="captureRepair">Capture 0.2s (10 frames)</button>
+          <button id="captureBtn" type="button" class="shutter-btn" data-text="captureRepair">Capture 0.2s</button>
         </div>
 
         <!-- Live mini waveform during 4s pulse capture -->
@@ -114,14 +114,16 @@
             <button id="shareCardBtn" type="button" class="action-btn primary" data-text="shareCard">Share Card</button>
             <button id="downloadCardBtn" type="button" class="action-btn" data-text="downloadPng">Save PNG</button>
             <button id="copySummaryBtn" type="button" class="action-btn" data-text="copySummary">Copy Summary</button>
-            <button id="retakeBtn" type="button" class="action-btn" data-text="retake">Retake</button>
+          </div>
+          <div class="retake-row">
+            <button id="retakeBtn" type="button" class="retake-btn" data-text="retake">Retake</button>
           </div>
         </div>
       </section>
     </div>
   </main>
 
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="toast" class="toast" popover="manual" role="status" aria-live="polite" hidden></div>
 
   <dialog aria-labelledby="guide">
     <form method="dialog">

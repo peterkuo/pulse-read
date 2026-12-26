@@ -271,6 +271,33 @@ test('DSP: dual-ring patch measurement rejects uniform ambient flash', () => {
   assert.ok(Math.abs(m.diff) < 1, 'Expected zero differential on uniform field, got ' + m.diff);
 });
 
+test('DSP: ZNCC correlation gate rejects wildly shaken outlier frame to prevent ghosting', () => {
+  const W = 120, H = 60;
+  function makeBar(x0, y0, x1, y1) {
+    const data = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = 10; data[i + 1] = 15; data[i + 2] = 12; data[i + 3] = 255;
+    }
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const p = (y * W + x) * 4;
+        data[p] = 70; data[p + 1] = 240; data[p + 2] = 165;
+      }
+    }
+    return data;
+  }
+  const f1 = { data: makeBar(20, 12, 90, 22), width: W, height: H, t: 0 };
+  const f2 = { data: makeBar(22, 13, 92, 23), width: W, height: H, t: 25 };
+  // Completely unrelated bright blob in bottom-right corner (simulates sudden hand jerk / glare)
+  const outlier = { data: makeBar(95, 42, 118, 56), width: W, height: H, t: 50 };
+  const fused = PulseDSP.fuseRepairFrames([f1, f2, outlier], 'bright', 6, 0.35);
+  assert.equal(fused.rejectedCount, 1);
+  assert.equal(fused.usedFrameCount, 2);
+  // Ghost pixel from outlier must NOT be baked into fused output
+  const ghostPx = fused.fusedRaw[(48 * W + 106) * 4 + 1];
+  assert.ok(ghostPx < 40, 'expected outlier ghost to be rejected, got ' + ghostPx);
+});
+
 test('DSP: steady ON and steady OFF LED classification', () => {
   const ts = Array.from({ length: 40 }, (_, i) => i * 100);
   const on = PulseDSP.analyzePulseChannel(ts.map(() => 120), ts, ts.map(() => 40));

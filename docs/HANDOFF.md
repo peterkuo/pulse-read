@@ -7,7 +7,8 @@
 
 ## 使用者已確認的偏好、專案例外及原因
 - 2026-12-25 批次授權：依相機類 Web App 30 人腦暴定案，一次完成規格設計、實作、低 Token 自動化驗收、打包 `offline.html`、本機 Git 提交、建立並推送 GitHub 公開儲存庫、啟用 GitHub Pages、登記本機與公開 `webApps` 清單（`v001 · Beta`）並完成收尾。
-- 介面版號標記：`v001 · Beta`（`version.js` 維持嚴格 `const RELEASE = 'v001';`）。
+- 介面版號標記：`v002 · Beta`（`version.js` 維持嚴格 `const RELEASE = 'v002';`）。
+- 2026-12-26 `v002`（`BatchA-PublicRem` 評審修繕）：依 `docs/REVIEW.md` 完成 Top 3 與關鍵 Bug 修繕——Pulse 雙環視覺半徑精準對齊 DSP 物理取樣半徑（`r=6px` 內核、`r=10..15px` 外參考環）並新增拖曳微調＋2.5× 局部放大鏡與切換實機自動清空 Demo 探針；手機直立首屏壓薄未拍前佔位、拍完自動捲動至診斷卡並提示；4 秒採樣支援中止按鈕與 `Esc` 取消；`#retakeBtn` 移出分享網格並加上 4.5 秒 Top Layer Popover（R098）復原 Undo Toast（R099）且保留備註欄；`PulseDSP.fuseRepairFrames` 加入 X/Y 平均 ZNCC 相關係數閘門防晃動鬼影；全面去除 `ROI 1×`、`ROI 120×60`、`(10 frames)` 等工程術語並將圖卡 `'Mode'` 納入 18 語系。
 - R053 分享配置：本 App 屬成果診斷卡分享型，診斷卡分享／下載／複製摘要置於主頁結果區；工具網址分享置於「？」內。
 - 18 語系（Beta 階段）：`en`、`zh-TW`、`zh-CN` 完整翻譯，其餘 15 語系已含通用範本翻譯與在地標題，進階技術說明暫以英文乾淨 fallback。
 
@@ -50,8 +51,11 @@ node tools/publish.mjs
 - Google Search Console：未設定（獨立保留待確認）。
 
 ## 已測項目與結果、實機待測項目
-- **靜態與 DSP 單元測試**（`node --test tools/verify.mjs`）：16/16 PASS（含 18 語系、離線單檔、無重複 ID、零孤兒控件、`preview.mjs` 放行、SW 雙快取含 `from=webApps`、GoatCounter 隱私隔離、1D 投影 ZNCC＋Temporal Max、雙環背景減法抓 3 連閃碼、均勻閃光抑制、恆亮／恆滅分類）。
-- **無頭 Edge 端到端驗收**（桌面 `1280×800`、手機 `390×844`、Arabic RTL、`file://offline.html`）：0 `console.error`、0 `pageerror`、0 HTTP ≥ 400、0 水平溢位；修破字卡 `49 KB · PNG`（10 幀 / `±3px` 對齊 / `+232%` 補回，視覺確認 `-18.4` 清晰完整）、3 通道閃燈卡 `65 KB · PNG`（CH1 連閃 3 下 `1.95 Hz`、CH2 規律閃爍 `2.50 Hz`、CH3 恆亮 `100%`）。
+- **`v002` 靜態、DSP 與無頭煙霧驗收（2026-12-26）**：
+  - `node --test tools/verify.mjs`：17/17 PASS（新增 ZNCC 相關係數閘門剔除晃動壞幀防鬼影單元測試、18 語系完整鍵值、離線單檔 `offline.html` 一致性）。
+  - `stability-lint pulse-read`：0 error(s), 0 warn(s)（已落實 R098 Top Layer Toast `popover="manual"`）。
+  - `stability-smoke pulse-read`：5/5 gates PASS。
+- **`v001` 首版基線驗收**：16/16 PASS、無頭 Edge 桌面/手機/RTL/`offline.html` 0 error，GitHub Pages 部署成功。
 - **正式站部署查證**：`peterkuo/pulse-read` `main` 提交 `5c35197a5519355fb15c47a213b9dd4b0eaa6f16`；GitHub Pages Build API 回報 `status: "built"`（`2026-12-25T07:03:03Z`）、Deployment `8838581028` 回報 `state: "success"`（`2026-12-25T07:03:07Z`）、`https_enforced: true`。註：本機對 `peterkuo.github.io:443` 連線逾時（`curl` exit 28 / Node `UND_ERR_CONNECT_TIMEOUT`），待外部網路或實機直接開啟正式網址複核。
 - **GitHub Actions CI**：因目前 `gh` OAuth token 未含 `workflow` scope，首版未推送 `.github/workflows/verify.yml`；待授權 `gh auth refresh -s workflow` 後可補上。
 - **待實機驗證**：iPhone Safari / Android Chrome 實拍冰櫃七段 LED、控制箱故障燈、`requestVideoFrameCallback` 實際取樣率、加入主畫面手動更新與 `Ctrl+S` / `⌘S` 實機另存。

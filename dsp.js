@@ -155,7 +155,7 @@ const PulseDSP = (() => {
    * Fuse 8-12 ROI frames using 1D projection ZNCC alignment + Temporal Max (LED) or Min (LCD).
    * frames: Array<{ data: Uint8ClampedArray, width: number, height: number, t: number }>
    */
-  function fuseRepairFrames(frames, polarity = 'bright', maxShift = 6) {
+  function fuseRepairFrames(frames, polarity = 'bright', maxShift = 6, minScore = 0.35) {
     if (!frames || !frames.length) throw Error('No frames to fuse');
     const w = frames[0].width;
     const h = frames[0].height;
@@ -177,18 +177,32 @@ const PulseDSP = (() => {
     const fused = new Uint8ClampedArray(frames[refIdx].data);
     const shifts = [];
     let maxAbsShift = 0;
+    let usedFrameCount = 1;
+    let rejectedCount = 0;
 
     for (let i = 0; i < frames.length; i++) {
       let dx = 0;
       let dy = 0;
+      let score = 1;
+      let skipped = false;
       if (i !== refIdx) {
         const curProj = computeProjections(grays[i], w, h);
         const sx = znccShift1D(refProj.px, curProj.px, maxShift);
         const sy = znccShift1D(refProj.py, curProj.py, maxShift);
         dx = sx.shift;
         dy = sy.shift;
+        // Average X/Y 1D projection ZNCC so valid alternating PWM strokes (which may differ on one axis)
+        // are retained while wildly shaken / occluded outlier frames (low on both axes) are rejected.
+        score = (sx.score + sy.score) * 0.5;
+        if (score < minScore) {
+          skipped = true;
+          rejectedCount++;
+        } else {
+          usedFrameCount++;
+        }
       }
-      shifts.push({ dx, dy });
+      shifts.push({ dx, dy, score, skipped });
+      if (skipped) continue;
       maxAbsShift = Math.max(maxAbsShift, Math.abs(dx), Math.abs(dy));
 
       const aligned = (dx === 0 && dy === 0)
@@ -217,20 +231,23 @@ const PulseDSP = (() => {
       if (fusedGray[i] > globalHi) globalHi = fusedGray[i];
     }
 
-    // Pick a typical broken single frame (lowest non-empty coverage) for honest Before/After proof
-    let worstIdx = 0;
+    // Pick a typical broken single frame (lowest non-empty coverage among kept frames) for honest Before/After proof
+    let worstIdx = refIdx;
     let worstCov = Infinity;
     let covSum = 0;
+    let covCount = 0;
     for (let i = 0; i < grays.length; i++) {
+      if (shifts[i].skipped) continue;
       const cov = activeCoverage(grays[i], polarity, globalLo, globalHi);
       covSum += cov;
+      covCount++;
       if (cov < worstCov) {
         worstCov = cov;
         worstIdx = i;
       }
     }
     const fusedCov = activeCoverage(fusedGray, polarity, globalLo, globalHi);
-    const meanSingleCov = covSum / grays.length;
+    const meanSingleCov = covCount > 0 ? covSum / covCount : 0;
     const coverageGainPct = meanSingleCov > 0.002
       ? Math.max(0, Math.round(((fusedCov - meanSingleCov) / meanSingleCov) * 100))
       : 0;
@@ -244,6 +261,8 @@ const PulseDSP = (() => {
       height: h,
       polarity,
       frameCount: frames.length,
+      usedFrameCount,
+      rejectedCount,
       durationMs,
       refIdx,
       worstIdx,

@@ -79,12 +79,19 @@
     zoomIdx: saved.zoomIdx,
     reticle: { nx: 0.5, ny: 0.5 },
     draggingReticle: false,
+    draggingProbeIdx: -1,
+    probeDragMoved: false,
+    probeDragIsNew: false,
+    probeDragStart: null,
     probes: [
       { nx: 0.28, ny: 0.48 },
       { nx: 0.50, ny: 0.48 }
     ],
     capturing: false,
+    cancelCapture: false,
     lastResult: null, // { type: 'repair'|'pulse', data, cardBlob, cardUrl, summary, timestamp, source }
+    undoResult: null,
+    undoTimer: null,
     simStart: performance.now(),
     simRepairFrame: 0,
     liveWaveData: [],
@@ -188,15 +195,51 @@
     if (e.key === '?' && !dialog.open && document.activeElement?.tagName !== 'INPUT') {
       e.preventDefault();
       dialog.showModal();
+    } else if (e.key === 'Escape' && !dialog.open && state.capturing && state.mode === 'pulse') {
+      e.preventDefault();
+      state.cancelCapture = true;
     }
   });
 
-  function showToast(msg, ms = 2200) {
+  function hideToast() {
     const node = el('toast');
-    node.textContent = msg;
-    node.hidden = false;
     clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(() => { node.hidden = true; }, ms);
+    try { if (node.matches(':popover-open')) node.hidePopover(); } catch {}
+    node.hidden = true;
+    node.classList.remove('has-action');
+    node.replaceChildren();
+  }
+
+  function showToast(msg, ms = 2200, action = null) {
+    const node = el('toast');
+    clearTimeout(state.toastTimer);
+    node.replaceChildren();
+    const span = document.createElement('span');
+    span.textContent = msg;
+    node.append(span);
+    if (action && action.label && typeof action.onClick === 'function') {
+      node.classList.add('has-action');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action';
+      btn.textContent = action.label;
+      btn.onclick = () => {
+        hideToast();
+        action.onClick();
+      };
+      node.append(btn);
+    } else {
+      node.classList.remove('has-action');
+    }
+    node.hidden = false;
+    try { node.showPopover?.(); } catch {}
+    state.toastTimer = setTimeout(hideToast, ms);
+  }
+
+  function discardUndoResult() {
+    clearTimeout(state.undoTimer);
+    if (state.undoResult?.cardUrl) URL.revokeObjectURL(state.undoResult.cardUrl);
+    state.undoResult = null;
   }
 
   // Camera lifecycle
@@ -229,6 +272,9 @@
       video.srcObject = stream;
       await video.play();
       state.source = 'live';
+      // Clear Demo default probes when entering live camera so user doesn't sample blank chassis
+      state.probes = [];
+      state.liveWaveData = [];
       syncUI();
       return true;
     } catch {
@@ -277,7 +323,7 @@
     el('demoPreset').value = state.preset;
 
     el('polarityToggle').textContent = state.polarity === 'dark' ? t('polarityDark') : t('polarityBright');
-    el('zoomToggle').textContent = `ROI ${ZOOM_LEVELS[state.zoomIdx]}×`;
+    el('zoomToggle').textContent = t('boxZoom').replace('{z}', String(ZOOM_LEVELS[state.zoomIdx]));
 
     const badge = el('sourceBadge');
     badge.className = 'badge ' + (state.source === 'live' ? 'live' : 'demo');
@@ -287,9 +333,13 @@
     el('stageHint').textContent = isRepair ? t('repairHint') : t('probeHint');
 
     const btn = el('captureBtn');
-    btn.disabled = state.capturing;
-    if (state.capturing) {
-      btn.textContent = isRepair ? t('capturingRepair') : t('capturingPulse');
+    const canCancelPulse = state.capturing && !isRepair;
+    btn.disabled = state.capturing && isRepair;
+    btn.classList.toggle('is-canceling', canCancelPulse);
+    if (canCancelPulse) {
+      btn.textContent = t('cancelPulse');
+    } else if (state.capturing) {
+      btn.textContent = t('capturingRepair');
     } else {
       btn.textContent = isRepair ? t('captureRepair') : t('capturePulse');
     }
@@ -382,23 +432,61 @@
       state.reticle = { nx, ny };
       scopeCanvas.setPointerCapture?.(evt.pointerId);
     } else {
-      // Tap near existing probe to remove it; otherwise add up to 3 probes
+      // Touch/drag existing probe to fine-tune; short tap without drag removes it
       const hitIdx = state.probes.findIndex(p => Math.hypot((p.nx - nx) * 640, (p.ny - ny) * 400) < 34);
       if (hitIdx >= 0) {
-        state.probes.splice(hitIdx, 1);
+        state.draggingProbeIdx = hitIdx;
+        state.probeDragMoved = false;
+        state.probeDragIsNew = false;
+        state.probeDragStart = { x: evt.clientX, y: evt.clientY };
+        scopeCanvas.setPointerCapture?.(evt.pointerId);
       } else if (state.probes.length < 3) {
         state.probes.push({ nx, ny });
+        state.draggingProbeIdx = state.probes.length - 1;
+        state.probeDragMoved = false;
+        state.probeDragIsNew = true;
+        state.probeDragStart = { x: evt.clientX, y: evt.clientY };
+        scopeCanvas.setPointerCapture?.(evt.pointerId);
+        renderProbeChips();
       } else {
         showToast(t('probeLimitToast'), 2400);
       }
-      renderProbeChips();
     }
   });
   scopeCanvas.addEventListener('pointermove', evt => {
-    if (!state.draggingReticle || state.mode !== 'repair') return;
-    state.reticle = pointerToNorm(evt);
+    if (state.draggingReticle && state.mode === 'repair') {
+      state.reticle = pointerToNorm(evt);
+      return;
+    }
+    if (state.draggingProbeIdx >= 0 && state.mode === 'pulse') {
+      const probe = state.probes[state.draggingProbeIdx];
+      if (!probe) return;
+      if (!state.probeDragMoved && state.probeDragStart) {
+        const dist = Math.hypot(evt.clientX - state.probeDragStart.x, evt.clientY - state.probeDragStart.y);
+        if (dist >= 6) state.probeDragMoved = true;
+      }
+      if (state.probeDragMoved) {
+        const { nx, ny } = pointerToNorm(evt);
+        probe.nx = nx;
+        probe.ny = ny;
+      }
+    }
   });
-  const endDrag = () => { state.draggingReticle = false; };
+  const endDrag = evt => {
+    state.draggingReticle = false;
+    if (state.draggingProbeIdx >= 0) {
+      const idx = state.draggingProbeIdx;
+      const shouldRemove = evt?.type === 'pointerup' && !state.probeDragMoved && !state.probeDragIsNew;
+      state.draggingProbeIdx = -1;
+      state.probeDragMoved = false;
+      state.probeDragIsNew = false;
+      state.probeDragStart = null;
+      if (shouldRemove && state.probes[idx]) {
+        state.probes.splice(idx, 1);
+        renderProbeChips();
+      }
+    }
+  };
   scopeCanvas.addEventListener('pointerup', endDrag);
   scopeCanvas.addEventListener('pointercancel', endDrag);
 
@@ -462,47 +550,116 @@
         scopeCtx.lineTo(cx, cy + dy * arm);
         scopeCtx.stroke();
       }
+      const tagText = `${t('reticleTag')} ${ZOOM_LEVELS[state.zoomIdx]}×`;
+      scopeCtx.font = '700 11px system-ui, ui-monospace, monospace';
+      const tagW = Math.max(76, Math.ceil(scopeCtx.measureText(tagText).width) + 14);
       scopeCtx.fillStyle = 'rgba(16,24,21,0.82)';
-      scopeCtx.fillRect(r.x, Math.max(4, r.y - 22), 110, 18);
+      scopeCtx.fillRect(r.x, Math.max(4, r.y - 22), tagW, 18);
       scopeCtx.fillStyle = '#47f0a6';
-      scopeCtx.font = '700 11px ui-monospace, monospace';
       scopeCtx.textAlign = 'left';
-      scopeCtx.fillText(`ROI ${REPAIR_ROI_W}×${REPAIR_ROI_H}`, r.x + 6, Math.max(17, r.y - 9));
+      scopeCtx.fillText(tagText, r.x + 7, Math.max(17, r.y - 9));
       scopeCtx.restore();
     } else {
-      // Draw CH1-CH3 dual-ring optical probes
+      // Draw CH1-CH3 dual-ring optical probes — exact 1:1 match with DSP measureDualRingFromPatch (core r<=6, ring 10..15)
       state.probes.forEach((p, idx) => {
         const px = p.nx * 640;
         const py = p.ny * 400;
         const col = CH_COLORS[idx];
         scopeCtx.save();
-        // Outer ambient reference ring (r=16..24px visual representing 32x32 sampling ring)
-        scopeCtx.strokeStyle = 'rgba(255,255,255,0.65)';
-        scopeCtx.lineWidth = 1.5;
-        scopeCtx.setLineDash([4, 3]);
+
+        // Subtle shaded band showing exact 10..15px ambient subtraction ring
+        scopeCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+        scopeCtx.lineWidth = 5;
         scopeCtx.beginPath();
-        scopeCtx.arc(px, py, 21, 0, Math.PI * 2);
+        scopeCtx.arc(px, py, 12.5, 0, Math.PI * 2);
+        scopeCtx.stroke();
+
+        // Outer ambient ring boundary (r = 15px)
+        scopeCtx.strokeStyle = 'rgba(255,255,255,0.72)';
+        scopeCtx.lineWidth = 1.4;
+        scopeCtx.setLineDash([3, 3]);
+        scopeCtx.beginPath();
+        scopeCtx.arc(px, py, 15, 0, Math.PI * 2);
         scopeCtx.stroke();
         scopeCtx.setLineDash([]);
 
-        // Inner core LED target ring
+        // Inner core LED sampling disk (r = 6px)
         scopeCtx.strokeStyle = col;
-        scopeCtx.lineWidth = 2.6;
+        scopeCtx.lineWidth = 2.2;
         scopeCtx.beginPath();
-        scopeCtx.arc(px, py, 11, 0, Math.PI * 2);
+        scopeCtx.arc(px, py, 6, 0, Math.PI * 2);
         scopeCtx.stroke();
 
-        // Center tag
+        // Tiny center crosshair ticks outside core
+        scopeCtx.strokeStyle = col;
+        scopeCtx.lineWidth = 1.2;
+        scopeCtx.beginPath();
+        scopeCtx.moveTo(px - 9, py); scopeCtx.lineTo(px - 6.5, py);
+        scopeCtx.moveTo(px + 6.5, py); scopeCtx.lineTo(px + 9, py);
+        scopeCtx.moveTo(px, py - 9); scopeCtx.lineTo(px, py - 6.5);
+        scopeCtx.moveTo(px, py + 6.5); scopeCtx.lineTo(px, py + 9);
+        scopeCtx.stroke();
+
+        // Center tag above outer ring
+        const tagY = py > 46 ? py - 35 : py + 20;
         scopeCtx.fillStyle = col;
         scopeCtx.beginPath();
-        scopeCtx.roundRect(px - 18, py - 42, 36, 17, 5);
+        scopeCtx.roundRect(px - 18, tagY, 36, 16, 5);
         scopeCtx.fill();
         scopeCtx.fillStyle = '#ffffff';
         scopeCtx.font = '700 10px ui-monospace, monospace';
         scopeCtx.textAlign = 'center';
-        scopeCtx.fillText(CH_LABELS[idx], px, py - 30);
+        scopeCtx.fillText(CH_LABELS[idx], px, tagY + 11.5);
         scopeCtx.restore();
       });
+
+      // 2.5x corner loupe while dragging a probe so finger never obscures small LEDs
+      if (state.draggingProbeIdx >= 0 && state.probeDragMoved && state.probes[state.draggingProbeIdx]) {
+        const p = state.probes[state.draggingProbeIdx];
+        const col = CH_COLORS[state.draggingProbeIdx];
+        const px = p.nx * 640;
+        const py = p.ny * 400;
+        const srcSize = 44;
+        const loupeSize = 110;
+        const scale = loupeSize / srcSize;
+        const lx = p.nx < 0.5 ? 640 - loupeSize - 14 : 14;
+        const ly = 54;
+        const sx = PulseDSP.clamp(px - srcSize / 2, 0, 640 - srcSize);
+        const sy = PulseDSP.clamp(py - srcSize / 2, 0, 400 - srcSize);
+        const cx = lx + (px - sx) * scale;
+        const cy = ly + (py - sy) * scale;
+
+        scopeCtx.save();
+        scopeCtx.beginPath();
+        scopeCtx.roundRect(lx, ly, loupeSize, loupeSize, 12);
+        scopeCtx.clip();
+        scopeCtx.imageSmoothingEnabled = false;
+        scopeCtx.drawImage(sourceCanvas, sx, sy, srcSize, srcSize, lx, ly, loupeSize, loupeSize);
+        scopeCtx.imageSmoothingEnabled = true;
+
+        scopeCtx.strokeStyle = 'rgba(255,255,255,0.75)';
+        scopeCtx.lineWidth = 1.5;
+        scopeCtx.setLineDash([4, 4]);
+        scopeCtx.beginPath();
+        scopeCtx.arc(cx, cy, 15 * scale, 0, Math.PI * 2);
+        scopeCtx.stroke();
+        scopeCtx.setLineDash([]);
+
+        scopeCtx.strokeStyle = col;
+        scopeCtx.lineWidth = 2.4;
+        scopeCtx.beginPath();
+        scopeCtx.arc(cx, cy, 6 * scale, 0, Math.PI * 2);
+        scopeCtx.stroke();
+        scopeCtx.restore();
+
+        scopeCtx.save();
+        scopeCtx.strokeStyle = col;
+        scopeCtx.lineWidth = 2.5;
+        scopeCtx.beginPath();
+        scopeCtx.roundRect(lx, ly, loupeSize, loupeSize, 12);
+        scopeCtx.stroke();
+        scopeCtx.restore();
+      }
     }
   }
 
@@ -544,6 +701,7 @@
 
   // Capture Mode A: 0.2s Multi-Frame PWM Repair
   async function runRepairCapture() {
+    discardUndoResult();
     state.capturing = true;
     syncUI();
     const prog = el('progressBar');
@@ -581,7 +739,7 @@
         preset: state.preset,
         timestamp: new Date()
       };
-      await rebuildDiagnosticCard();
+      await rebuildDiagnosticCard(true);
     } finally {
       state.capturing = false;
       prog.hidden = true;
@@ -633,7 +791,9 @@
       showToast(t('needProbeToast'), 2400);
       return;
     }
+    discardUndoResult();
     state.capturing = true;
+    state.cancelCapture = false;
     const channels = state.probes.map((p, idx) => ({
       label: CH_LABELS[idx],
       color: CH_COLORS[idx],
@@ -656,7 +816,17 @@
     try {
       const t0 = performance.now();
       while (true) {
+        if (state.cancelCapture) {
+          state.liveWaveData = [];
+          showToast(t('captureCanceledToast'), 2200);
+          return;
+        }
         await nextOpticalFrame();
+        if (state.cancelCapture) {
+          state.liveWaveData = [];
+          showToast(t('captureCanceledToast'), 2200);
+          return;
+        }
         const now = performance.now();
         const elapsed = now - t0;
         drawCleanSource(now - state.simStart, 0);
@@ -695,9 +865,10 @@
         source: state.source,
         timestamp: new Date()
       };
-      await rebuildDiagnosticCard();
+      await rebuildDiagnosticCard(true);
     } finally {
       state.capturing = false;
+      state.cancelCapture = false;
       prog.hidden = true;
       cd.hidden = true;
       syncUI();
@@ -705,7 +876,10 @@
   }
 
   el('captureBtn').onclick = () => {
-    if (state.capturing) return;
+    if (state.capturing) {
+      if (state.mode === 'pulse') state.cancelCapture = true;
+      return;
+    }
     if (state.mode === 'repair') runRepairCapture();
     else runPulseCapture();
   };
@@ -825,11 +999,14 @@
 
     // Metrics strip
     const metricsY = 338;
+    const frameMetric = r.rejectedCount > 0
+      ? `${r.usedFrameCount}/${r.frameCount}f · ${r.durationMs}ms`
+      : `${r.frameCount}f / ${r.durationMs}ms`;
     const metrics = [
-      [t('framesLabel'), `${r.frameCount}f / ${r.durationMs}ms`],
+      [t('framesLabel'), frameMetric],
       [t('jitterLabel'), `±${r.maxAbsShift} px`],
       [t('gainLabel'), `+${r.coverageGainPct}%`],
-      ['Mode', r.polarity === 'dark' ? 'LCD Min' : 'LED Max']
+      [t('modeLabel'), r.polarity === 'dark' ? 'LCD Min' : 'LED Max']
     ];
     const boxW = (W - 56 - 30) / 4;
     metrics.forEach(([label, val], i) => {
@@ -1020,7 +1197,7 @@
     return c;
   }
 
-  async function rebuildDiagnosticCard() {
+  async function rebuildDiagnosticCard(autoFocus = false) {
     const res = state.lastResult;
     if (!res) {
       el('cardEmpty').hidden = false;
@@ -1044,6 +1221,13 @@
     el('summaryText').textContent = res.summary;
     el('cardEmpty').hidden = true;
     el('cardReady').hidden = false;
+
+    if (autoFocus) {
+      showToast(t('cardReadyToast'), 2400);
+      if (window.innerWidth < 900) {
+        el('resultCol').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
   }
 
   let noteTimer = 0;
@@ -1135,12 +1319,30 @@
   };
 
   el('retakeBtn').onclick = () => {
-    if (state.lastResult?.cardUrl) URL.revokeObjectURL(state.lastResult.cardUrl);
+    if (!state.lastResult) return;
+    discardUndoResult();
+    state.undoResult = state.lastResult;
     state.lastResult = null;
     state.liveWaveData = [];
     el('cardEmpty').hidden = false;
     el('cardReady').hidden = true;
     syncUI();
+    state.undoTimer = setTimeout(discardUndoResult, 4600);
+    showToast(t('clearedCardToast'), 4500, {
+      label: t('undo'),
+      onClick: () => {
+        if (!state.undoResult) return;
+        clearTimeout(state.undoTimer);
+        state.lastResult = state.undoResult;
+        state.undoResult = null;
+        el('cardImage').src = state.lastResult.cardUrl;
+        el('cardSizeBadge').textContent = `${Math.max(1, Math.round(state.lastResult.cardBlob.size / 1024))} KB · PNG`;
+        el('summaryText').textContent = state.lastResult.summary;
+        el('cardEmpty').hidden = true;
+        el('cardReady').hidden = false;
+        syncUI();
+      }
+    });
   };
 
   // Init
